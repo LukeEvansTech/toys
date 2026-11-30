@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from collectorkit.db import DB
+from fieldkit.db import DB
 
 KEY = "profile"
 # Shops label some sexualised statues; these words hide a listing before any model call.

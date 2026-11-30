@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import json
 
-from collectorkit import llm_cache
-from collectorkit.db import DB
-from collectorkit.llm import LLM
+from fieldkit import llm_cache
+from fieldkit.db import DB
+from fieldkit.llm import LLM
 
 JUDGE = """You are filtering one new statue or garage-kit listing for a collector.
 

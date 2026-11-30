@@ -8,13 +8,13 @@ import json
 import threading
 from pathlib import Path
 
-from collectorkit import images, metrics, runs, scheduler
-from collectorkit.db import DB
-from collectorkit.llm import LLM
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fieldkit import images, metrics, runs, scheduler
+from fieldkit.db import DB
+from fieldkit.llm import LLM
 
 from . import collection, profile, sweep
 from .config import Settings

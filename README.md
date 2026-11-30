@@ -16,7 +16,7 @@ Nothing sexualised is shown or mailed. Shops label some of it, so a keyword list
 before any model call; the model judges the rest from the photo and the title, and a listing it
 did not answer for is held back until it does.
 
-Built on [collectorkit](https://github.com/LukeEvansTech/collectorkit).
+Built on [fieldkit](https://github.com/LukeEvansTech/fieldkit).
 
 ## Run it
 
@@ -31,9 +31,9 @@ python -m toys backlog --cap 400   # judge what the baseline stored; mail only t
 python -m toys serve
 ```
 
-Settings are `TOYS_*` environment variables (`toys/config.py` and collectorkit's `Common`).
+Settings are `TOYS_*` environment variables (`toys/config.py` and fieldkit's `Common`).
 Without `TOYS_LLM_URL` nothing is judged, so nothing is shown. The shops without a product feed
 need the `obscura` binary on `PATH`.
 
-After `uv pip compile requirements.in -o requirements.txt`, put the collectorkit tag back in
+After `uv pip compile requirements.in -o requirements.txt`, put the fieldkit tag back in
 `requirements.txt`: the compiler writes the commit, and a commit is never offered an update.

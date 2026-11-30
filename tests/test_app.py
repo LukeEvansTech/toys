@@ -7,8 +7,8 @@ import json
 import time
 
 import pytest
-from collectorkit import collect, runs
 from fastapi.testclient import TestClient
+from fieldkit import collect, runs
 from toys import collection, config, judge, profile, sources, sweep
 from toys.db import open_db
 from toys.web import create_app
