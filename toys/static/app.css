@@ -191,6 +191,12 @@ textarea.input {
   overflow: hidden;
 }
 
+.runs li,
+.plain li {
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--text-sm);
+}
+
 .rows > li + li,
 .runs > li + li,
 .plain > li + li {
@@ -236,12 +242,6 @@ textarea.input {
   .row .st {
     grid-column: 1 / -1;
   }
-}
-
-.runs li,
-.plain li {
-  padding: var(--space-sm) var(--space-md);
-  font-size: var(--text-sm);
 }
 
 .runs .is-bad b {
