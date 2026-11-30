@@ -16,7 +16,7 @@ LABEL org.opencontainers.image.source="https://github.com/LukeEvansTech/toys" \
 
 WORKDIR /app
 COPY requirements.txt ./
-# git: pip installs collectorkit from its tag. curl: the feed collectors use it when present,
+# git: pip installs fieldkit from its tag. curl: the feed collectors use it when present,
 # because some shops refuse Python's TLS stack. Not version-pinned: the base image digest fixes
 # the Debian release, and a pinned point version vanishes from the mirror after a security update.
 # hadolint ignore=DL3008

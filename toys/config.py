@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from collectorkit.config import Common, env_int, env_str
+from fieldkit.config import Common, env_int, env_str
 
 
 @dataclass(frozen=True)
