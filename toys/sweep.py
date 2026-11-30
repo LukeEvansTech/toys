@@ -13,6 +13,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import threading
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,7 @@ from . import judge, profile, sources
 from .config import Settings
 
 log = logging.getLogger(__name__)
+BUSY = threading.Event()  # this process is sweeping: what the pages show
 ENV = Environment(
     loader=FileSystemLoader([Path(__file__).parent / "templates", design.PATH]),
     autoescape=select_autoescape(["html"]),
@@ -49,6 +51,9 @@ def sig(i: collect.Item) -> str:
 
 def full(raw: bytes, img_dir: Path) -> str:
     """A large copy for the listing's own page, kept beside the small one."""
+    old = hashlib.sha256(raw).hexdigest()[:24] + "-l.jpg"  # the name before fieldkit 0.5
+    if (img_dir / old).exists():
+        return old  # a gallery already holding it must not gain a second copy
     return images.store(raw, img_dir, 1600)
 
 
@@ -483,7 +488,11 @@ def backlog(db: DB, s: Settings, cap: int, notify_on: bool = True) -> str:
     with runs.only(db) as mine:
         if not mine:
             return "backlog: failed: a sweep is running"
-        return _backlog(db, s, cap, notify_on)
+        BUSY.set()
+        try:
+            return _backlog(db, s, cap, notify_on)
+        finally:
+            BUSY.clear()
 
 
 def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
@@ -541,7 +550,13 @@ def run(
     ``sample`` treats the newest N listings of each shop as new and marks nothing seen: a
     preview of the judging and the mail, which is rendered but not sent."""
     with runs.only(db) as mine:  # sweeps never overlap, across processes too
-        return _run(db, s, trigger, notify_on and not sample, sample) if mine else 0
+        if not mine:
+            return 0
+        BUSY.set()
+        try:
+            return _run(db, s, trigger, notify_on and not sample, sample)
+        finally:
+            BUSY.clear()
 
 
 def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int:
