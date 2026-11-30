@@ -354,6 +354,12 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         "summary": summary,
         "date": f"{today(c.timezone):%a %d %b}",
         "d": design.mail("toys"),
+        # Only a mail with listings is saved as a web copy; the weekly heartbeat is not.
+        "web": (
+            (c.link("/mail"), "Read this on the web")
+            if picks or rest
+            else (c.link("/new"), "Open Toys")
+        ),
     }
     ctx["link"] = c.link
     tpl = ENV.get_template("mail.html")

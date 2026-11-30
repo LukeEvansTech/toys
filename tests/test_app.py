@@ -662,3 +662,6 @@ def test_pages_mail_and_alert_follow_the_shared_design(env, monkeypatch):
     assert link.startswith("https://toys.example.test/listing/") and button == "Open listing"
     mail = client.get("/mail").text
     assert "1 for you, 0 other new" in mail and "Open listing" in mail and "#b0147a" in mail
+    assert "/mail" in mail and "Read this on the web" in mail
+    heartbeat = sweep.render(s, [], [], [], [], "Toys: nothing new", "Nothing new")[0]
+    assert "Open Toys" in heartbeat and "/mail" not in heartbeat
