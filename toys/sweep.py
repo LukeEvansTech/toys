@@ -26,7 +26,7 @@ from . import judge, profile, sources
 from .config import Settings
 
 log = logging.getLogger(__name__)
-LOCK = threading.Lock()  # sweeps never overlap
+BUSY = threading.Event()  # this process is sweeping: what the pages show
 ENV = Environment(
     loader=FileSystemLoader([Path(__file__).parent / "templates", design.PATH]),
     autoescape=select_autoescape(["html"]),
@@ -50,18 +50,11 @@ def sig(i: collect.Item) -> str:
 
 
 def full(raw: bytes, img_dir: Path) -> str:
-    """A large copy for the listing's own page. A stored photo is named by the original's
-    hash whatever its size, so this copy has its own name beside the small one."""
-    jpeg = images.as_jpeg(raw, 1600)
-    if jpeg is None:
-        raise ValueError("not an image")
-    path = img_dir / (hashlib.sha256(raw).hexdigest()[:24] + "-l.jpg")
-    if not path.exists():
-        img_dir.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
-        tmp.write_bytes(jpeg)
-        tmp.replace(path)
-    return path.name
+    """A large copy for the listing's own page, kept beside the small one."""
+    old = hashlib.sha256(raw).hexdigest()[:24] + "-l.jpg"  # the name before fieldkit 0.5
+    if (img_dir / old).exists():
+        return old  # a gallery already holding it must not gain a second copy
+    return images.store(raw, img_dir, 1600)
 
 
 def store(db: DB, items: list[collect.Item]) -> None:
@@ -492,49 +485,57 @@ def record_same(db: DB, r: dict, i: collect.Item, got: tuple[bool, int, str]) ->
 def backlog(db: DB, s: Settings, cap: int, notify_on: bool = True) -> str:
     """Judge listings a baseline stored without a verdict, up to ``cap`` model calls, and
     mail the picks among them. The rest are only shown on the web. Returns a summary."""
-    with LOCK:
-        c = s.common
-        model = LLM(c.llm_url, c.llm_key, c.llm_model)
-        prof = profile.load(db)
-        asked = answered = 0
-        for r in map(dict, db.all(WAITING)):
-            if asked >= cap:
-                break
-            tags = json.loads(r["tags"])
-            i = collect.Item(
-                r["key"], r["name"], r["url"], r["price"], r["image"], tags, r["source"]
+    with runs.only(db) as mine:
+        if not mine:
+            return "backlog: failed: a sweep is running"
+        BUSY.set()
+        try:
+            return _backlog(db, s, cap, notify_on)
+        finally:
+            BUSY.clear()
+
+
+def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
+    c = s.common
+    model = LLM(c.llm_url, c.llm_key, c.llm_model)
+    prof = profile.load(db)
+    asked = answered = 0
+    for r in map(dict, db.all(WAITING)):
+        if asked >= cap:
+            break
+        tags = json.loads(r["tags"])
+        i = collect.Item(r["key"], r["name"], r["url"], r["price"], r["image"], tags, r["source"])
+        if profile.score(i.name, i.tags, i.url, prof)[0] < 0:
+            record(db, r["id"], i, (True, 0, "hidden by a keyword"))
+            continue
+        got, name = ask(db, s, model, prof, r, i)
+        asked += not (got is None and r["image"] and not name)
+        if got is not None:
+            answered += record_same(db, r, i, got)
+    left = len(db.all(WAITING))
+    # The likes may have changed since a pick was judged and its mail failed or was off.
+    for r in db.all(OWED, -1):
+        if profile.score(r["name"], json.loads(r["tags"]), r["url"], prof)[0] < 0:
+            db.run(
+                "UPDATE listings SET dropped = 1, liked = 0, reason = ? WHERE id = ?",
+                "hidden by a keyword",
+                r["id"],
             )
-            if profile.score(i.name, i.tags, i.url, prof)[0] < 0:
-                record(db, r["id"], i, (True, 0, "hidden by a keyword"))
-                continue
-            got, name = ask(db, s, model, prof, r, i)
-            asked += not (got is None and r["image"] and not name)
-            if got is not None:
-                answered += record_same(db, r, i, got)
-        left = len(db.all(WAITING))
-        # The likes may have changed since a pick was judged and its mail failed or was off.
-        for r in db.all(OWED, -1):
-            if profile.score(r["name"], json.loads(r["tags"]), r["url"], prof)[0] < 0:
-                db.run(
-                    "UPDATE listings SET dropped = 1, liked = 0, reason = ? WHERE id = ?",
-                    "hidden by a keyword",
-                    r["id"],
-                )
-        note = "These were in the shops before the watch began."
-        mails = []
-        while True:
-            picks = [dict(r) for r in db.all(OWED, MAX_PICKS)]
-            if not picks:
-                break
-            sorted_ = {"picks": picks, "rest": [], "unanswered": 0, "over": 0, "notes": [note]}
-            mails.append(deliver(db, s, 0, sorted_, notify_on))
-            if mails[-1] != "sent":
-                break
-        out = f"backlog: {answered} judged, {left} left, mail {', '.join(mails) or 'none'}"
-        if left and not answered and cap > 0:
-            out += "; failed: nothing was judged"
-        log.info("%s, model calls %s", out, model.usage.calls)
-        return out
+    note = "These were in the shops before the watch began."
+    mails = []
+    while True:
+        picks = [dict(r) for r in db.all(OWED, MAX_PICKS)]
+        if not picks:
+            break
+        sorted_ = {"picks": picks, "rest": [], "unanswered": 0, "over": 0, "notes": [note]}
+        mails.append(deliver(db, s, 0, sorted_, notify_on))
+        if mails[-1] != "sent":
+            break
+    out = f"backlog: {answered} judged, {left} left, mail {', '.join(mails) or 'none'}"
+    if left and not answered and cap > 0:
+        out += "; failed: nothing was judged"
+    log.info("%s, model calls %s", out, model.usage.calls)
+    return out
 
 
 def run(
@@ -548,10 +549,14 @@ def run(
 
     ``sample`` treats the newest N listings of each shop as new and marks nothing seen: a
     preview of the judging and the mail, which is rendered but not sent."""
-    if LOCK.locked():
-        return 0
-    with LOCK:
-        return _run(db, s, trigger, notify_on and not sample, sample)
+    with runs.only(db) as mine:  # sweeps never overlap, across processes too
+        if not mine:
+            return 0
+        BUSY.set()
+        try:
+            return _run(db, s, trigger, notify_on and not sample, sample)
+        finally:
+            BUSY.clear()
 
 
 def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int:

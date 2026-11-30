@@ -109,6 +109,14 @@ def test_a_backlog_verdict_on_a_listing_changed_meanwhile_is_not_kept(env, monke
     assert state["sent"] == []
 
 
+def test_nothing_else_sweeps_while_a_sweep_holds_the_lock(env):
+    s, db, _ = env
+    with runs.only(db):  # the scheduled sweep, or a command run by hand in another process
+        assert sweep.run(db, s) == 0
+        assert sweep.backlog(db, s, 80) == "backlog: failed: a sweep is running"
+    assert sweep.run(db, s) > 0
+
+
 def test_a_backlog_that_judges_nothing_is_a_failure(env):
     s, db, state = env
     state["model"] = {"Item 1": None, "Item 2": None}
@@ -289,13 +297,6 @@ def test_the_rules_score_characters_not_franchises():
         ["Good Studio (2 owned)"],
     )
     assert profile.lines("Turtle, Dragon\n Turtle \n") == ["Turtle", "Dragon"]
-
-
-def test_the_first_object_in_a_reply_is_the_answer():
-    twice = 'Sure.\n{"drop": true, "like": 0, "extra": {}}\n\nCorrection:\n{"drop": false}'
-    assert judge.first_json(twice) == {"drop": True, "like": 0, "extra": {}}
-    assert judge.first_json("no object") is None and judge.first_json(None) is None
-    assert judge.first_json('{"drop": tru') is None
 
 
 def test_a_verdict_is_only_what_the_model_was_asked_for():

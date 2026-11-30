@@ -79,35 +79,6 @@ FACT_KEYS = (
 )
 
 
-def first_json(text: str | None) -> dict | None:
-    """The first complete JSON object in a model's reply. A model sometimes follows its
-    answer with a second, "corrected" one; the first is the one that was asked for."""
-    text = text or ""
-    start = text.find("{")
-    if start < 0:
-        return None
-    try:
-        got, _ = json.JSONDecoder().raw_decode(text[start:])
-    except json.JSONDecodeError:
-        return None
-    return got if isinstance(got, dict) else None
-
-
-class Reader:
-    """A model whose replies are read with ``first_json``. Stands in for it at the cache."""
-
-    def __init__(self, model: LLM):
-        self.inner, self.model, self.on = model, model.model, model.on
-
-    def ask(self, prompt: str, photos: list | None = None, max_tokens: int = 1500):
-        return first_json(self.inner.complete(prompt, photos, max_tokens))
-
-
-def reader(model: LLM) -> LLM:
-    # A stand-in that already reads its own replies (the tests' fake) is used as it is.
-    return Reader(model) if hasattr(model, "complete") else model  # type: ignore[return-value]
-
-
 def verdict(answer: dict | None) -> tuple[bool, int, str] | None:
     """(dropped, liked 0-3, reason), or None when the answer is not a verdict."""
     if not isinstance(answer, dict) or not isinstance(answer.get("drop"), bool):
@@ -139,16 +110,10 @@ def listing(
 
 
 def _ask(db: DB, model: LLM, prompt: str, photos: list | None) -> tuple[bool, int, str] | None:
-    answer = llm_cache.ask(db, reader(model), prompt, photos, 300)
-    got = verdict(answer)
-    if got is None and answer is not None:
-        # JSON that is not a verdict was stored as an answer; drop it so the question is
-        # asked again, not answered wrongly from the cache for ever.
-        db.run(
-            "DELETE FROM llm_cache WHERE key = ?",
-            llm_cache.key(model.model, prompt, photos),
-        )
-    return got
+    # JSON that is not a verdict is not kept, so the question is asked again.
+    return verdict(
+        llm_cache.ask(db, model, prompt, photos, 300, ok=lambda a: verdict(a) is not None)
+    )
 
 
 def gallery(db: DB, model: LLM, name: str, photos: list[bytes]) -> bool | None:
@@ -157,13 +122,10 @@ def gallery(db: DB, model: LLM, name: str, photos: list[bytes]) -> bool | None:
     if not photos or not model.on:
         return None
     prompt = GALLERY.format(name=json.dumps(name, ensure_ascii=False))
-    answer = llm_cache.ask(db, reader(model), prompt, list(photos), 300)
-    if answer is None:
-        return None
-    if not isinstance(answer.get("drop"), bool):
-        db.run("DELETE FROM llm_cache WHERE key = ?", llm_cache.key(model.model, prompt, photos))
-        return None
-    return not answer["drop"]
+    answer = llm_cache.ask(
+        db, model, prompt, list(photos), 300, ok=lambda a: isinstance(a.get("drop"), bool)
+    )
+    return None if answer is None else not answer["drop"]
 
 
 def facts(db: DB, model: LLM, text: str) -> dict[str, str] | None:
@@ -172,11 +134,11 @@ def facts(db: DB, model: LLM, text: str) -> dict[str, str] | None:
     if not text.strip() or not model.on:
         return {}
     prompt = FACTS.format(text=text[:6000])
-    answer = llm_cache.ask(db, reader(model), prompt, None, 500)
+
+    def stated(a: dict) -> bool:
+        return set(a) == set(FACT_KEYS) and all(isinstance(v, str) for v in a.values())
+
+    answer = llm_cache.ask(db, model, prompt, None, 500, ok=stated)
     if answer is None:
-        return None
-    if set(answer) != set(FACT_KEYS) or not all(isinstance(v, str) for v in answer.values()):
-        # Not what was asked for: forget it, so the question is asked again.
-        db.run("DELETE FROM llm_cache WHERE key = ?", llm_cache.key(model.model, prompt, None))
         return None
     return {k: answer[k][:200] for k in FACT_KEYS if answer[k].strip()}
