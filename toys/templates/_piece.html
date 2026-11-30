@@ -7,7 +7,7 @@
     <span class="sub">{{ [i.maker, i.franchise] | select | join(' · ') or 'No maker or franchise set' }}</span>
     <span class="sub">{{ i.vendor or 'Seller not known' }}</span>
     <span class="price">{{ i.gbp_paid | gbp }}</span>
-    <span class="sub state">{{ i.state }}</span>
+    <span class="sub st">{{ i.state }}</span>
   </a>
 </li>
 {%- endmacro %}

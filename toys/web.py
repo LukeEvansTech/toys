@@ -12,7 +12,7 @@ from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fieldkit import images, metrics, runs, scheduler
+from fieldkit import design, images, metrics, runs, scheduler
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 
@@ -59,6 +59,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     db = opened or open_db(s.common.db_path)
     app = FastAPI(title="toys", docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
     tpl.env.filters.update(ago=ago, gbp=gbp)
 

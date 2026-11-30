@@ -643,3 +643,22 @@ def test_pages_health_and_metrics(env):
     body = client.get("/metrics").text
     assert "toys_listings 3" in body and "toys_last_success_timestamp_seconds 0" not in body
     assert client.get("/img/..%2Ftoys.db").status_code == 404
+
+
+def test_pages_mail_and_alert_follow_the_shared_design(env, monkeypatch):
+    s, db, state = env
+    alerts = []
+    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: alerts.append(a) or "sent")
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", item("3", "Turtle statue")]
+    sweep.run(db, s)
+    client = TestClient(create_app(s, db))
+    page = client.get("/new").text
+    assert 'data-app="toys"' in page and "/design/app.css" in page and "toys-favicon.svg" in page
+    assert "fonts.googleapis.com" not in page
+    assert client.get("/design/icons/toys.svg").status_code == 200
+    _, title, body, link, button = alerts[0]
+    assert title == "New for you: Turtle statue" and body == "£10.00 · Shop"
+    assert link.startswith("https://toys.example.test/listing/") and button == "Open listing"
+    mail = client.get("/mail").text
+    assert "1 for you, 0 other new" in mail and "Open listing" in mail and "#b0147a" in mail
