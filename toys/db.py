@@ -69,5 +69,6 @@ def migrate(c: sqlite3.Connection) -> None:
 
 def open_db(path: Path) -> DB:
     db = DB(path, SCHEMA, migrate)
-    runs.mark_interrupted(db)
+    with runs.only(db):  # marks a sweep a restart cut off, unless one is alive right now
+        pass
     return db
