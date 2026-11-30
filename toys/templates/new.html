@@ -13,7 +13,7 @@
 {%- endmacro %}
 {% block main %}
 {% if not picks and not rest %}
-<div class="empty"><p>No new listings to show yet. A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new.{% if waiting %} {{ waiting }} listings are on record from the baseline.{% endif %}</p></div>
+<div class="panel"><div class="state"><p class="muted">No new listings to show yet. A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new.{% if waiting %} {{ waiting }} listings are on record from the baseline.{% endif %}</p></div></div>
 {% endif %}
 {% if picks %}
 <h2 class="rule-head"><span>For you</span><span class="n">{{ picks | length }}</span></h2>

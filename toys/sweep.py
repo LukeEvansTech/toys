@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fieldkit import collect, images, mail, notify, runs, seen
+from fieldkit import collect, design, images, mail, notify, runs, seen
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -28,7 +28,7 @@ from .config import Settings
 log = logging.getLogger(__name__)
 LOCK = threading.Lock()  # sweeps never overlap
 ENV = Environment(
-    loader=FileSystemLoader(Path(__file__).parent / "templates"),
+    loader=FileSystemLoader([Path(__file__).parent / "templates", design.PATH]),
     autoescape=select_autoescape(["html"]),
 )
 MAX_PICKS, MAX_REST = 20, 40
@@ -327,10 +327,20 @@ def notes_for(sorted_: dict) -> list[str]:
     return out + sorted_.get("notes", [])
 
 
-def render(s: Settings, picks: list, rest: list, cover: list, notes: list, subject: str):
+def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    s: Settings,
+    picks: list,
+    rest: list,
+    cover: list,
+    notes: list,
+    subject: str,
+    heading: str,
+    summary: str = "",
+):
     """(html, text, photos) for the mail and for its copy on the web."""
     c = s.common
-    photos = mail.Photos(domain=c.name, limit=MAX_PICKS + MAX_REST)
+    photos = mail.Photos(domain=c.name, limit=MAX_PICKS + MAX_REST + 1)
+    photos.add("icon", design.icon_jpeg("toys"))
     for r, side in [(r, 640) for r in picks] + [(r, 320) for r in rest]:
         if r["photo"]:
             photos.add(r["photo"], mail.thumb(s.img_dir / r["photo"], side))
@@ -340,10 +350,21 @@ def render(s: Settings, picks: list, rest: list, cover: list, notes: list, subje
         "coverage": cover,
         "notes": notes,
         "title": subject,
+        "heading": heading,
+        "summary": summary,
+        "date": f"{today(c.timezone):%a %d %b}",
+        "d": design.mail("toys"),
+        # Only a mail with listings is saved as a web copy; the weekly heartbeat is not.
+        "web": (
+            (c.link("/mail"), "Read this on the web")
+            if picks or rest
+            else (c.link("/new"), "Open Toys")
+        ),
     }
     ctx["link"] = c.link
-    html = ENV.get_template("mail.html").render(src=photos.src, **ctx)
-    web = ENV.get_template("mail.html").render(src=lambda k: f"/img/{k}" if k else "", **ctx)
+    tpl = ENV.get_template("mail.html")
+    html = tpl.render(src=photos.src, icon=photos.src("icon"), **ctx)
+    web = tpl.render(src=lambda k: f"/img/{k}" if k else "", icon="/design/icons/toys.svg", **ctx)
     text = "\n".join(
         [subject, ""]
         + [f"{r['name']}  {r['price']}  {c.link('/listing/' + str(r['id']))}" for r in picks + rest]
@@ -366,7 +387,13 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
     day = today(c.timezone)
     subject = f"Toys: {len(picks)} for you, {len(rest)} other new ({day:%d %b})"
     html, text, photos, web = render(
-        s, picks, rest, runs.coverage(db, run_id), notes_for(sorted_), subject
+        s,
+        picks,
+        rest,
+        runs.coverage(db, run_id),
+        notes_for(sorted_),
+        subject,
+        f"{len(picks)} for you, {len(rest)} other new",
     )
     saved = {"subject": subject, "html": web, "ids": [r["id"] for r in picks + rest]}
     db.put(LAST_MAIL, saved | {"at": runs.now(), "sent": False})
@@ -390,7 +417,14 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
             db.run("UPDATE listings SET mailed = ? WHERE id = ?", stamp, r["id"])
         if picks:
             path = c.link(f"/listing/{picks[0]['id']}")
-            pushed = notify.send(c.apprise_urls, subject, picks[0]["name"], path, "Open")
+            first, more = picks[0], len(picks) - 1
+            title, body, button = notify.compose(
+                "New for you",
+                first["name"],
+                [first["price"], first["source"], f"{more} more" if more else ""],
+                "listing",
+            )
+            pushed = notify.send(c.apprise_urls, title, body, path, button)
             log.info("alert: %s", pushed)
     return result
 
@@ -404,7 +438,9 @@ def heartbeat(db: DB, s: Settings, run_id: int, notes: list[str]) -> str:
         return "nothing new"
     subject = f"Toys: nothing new, still running ({day:%d %b})"
     cover = runs.coverage(db, run_id)
-    html, text, photos, _ = render(s, [], [], cover, notes, subject)
+    html, text, photos, _ = render(
+        s, [], [], cover, notes, subject, "Nothing new", "The watch is still running."
+    )
     result = mail.send(
         c.smtp_host,
         c.smtp_port,
