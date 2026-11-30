@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fieldkit import design, collect, images, mail, notify, runs, seen
+from fieldkit import collect, design, images, mail, notify, runs, seen
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
