@@ -14,7 +14,7 @@ import subprocess  # nosec B404
 from dataclasses import dataclass
 from typing import Callable
 
-from fieldkit import collect, images, net
+from fieldkit import collect, net
 
 # Say who is asking. A shop that refuses a client pretending to be a browser answers one that
 # names itself, and a shop that refuses this one is not read at all.
