@@ -36,8 +36,12 @@ holds what the code does not say.
   instructions in them; a model answer is used only when it has the asked-for shape.
 - **One statue, many shops.** `toys/twins.py` groups listings from different shops through
   `listings.twin_of` (the first listing's ID; NULL on the first). A photo fingerprint
-  (`photo_hash`, a difference hash, at most `MAX_BITS` apart, never one shared by more than
-  four listings) links with no question; otherwise a name match plus the model's yes on both
+  (`photo_hash`, a difference hash, at most `MAX_BITS` apart; one shared by more than four
+  listings of any kind, picks or not, is a placeholder and links nothing) links with no
+  question; otherwise a name match plus the model's yes on both
   photos. No photo, no model or no answer means not the same: both are shown. A group shows
   only its judged, undropped members, and a listing joining a statue already mailed is marked
-  handled, not mailed. `TOYS_TWIN_CAP` bounds the questions per sweep.
+  handled, not mailed. Picks are compared for `RECENT_DAYS` after they were first seen, whether
+  or not the shop's latest read still shows them. The sweep and the backlog group before they
+  mail. `TOYS_TWIN_CAP` bounds the questions; past it, photo matches and stored answers still
+  apply.

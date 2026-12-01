@@ -1,10 +1,13 @@
 """The behaviours every collector keeps, and this app's own: with the shops, the model and the
 mail stubbed. Every name and number here is made up."""
 
+# pylint: disable=too-many-lines  # one file of behaviour tests, kept together
+
 import datetime as dt
 import io
 import json
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -724,7 +727,7 @@ def art(seed, quality=90, scale=1.0, size=(450, 640)):
 
 
 @pytest.fixture
-def pairs(env, monkeypatch):
+def shops(env, monkeypatch):
     """Two shops, each listing a piece with a stored photo; the fake model's answers to the
     same-statue question come from ``state['same']`` (a dict, or None for a failed call)."""
     s, db, state = env
@@ -759,6 +762,13 @@ def pairs(env, monkeypatch):
     monkeypatch.setattr(sweep.sources, "jobs", jobs)
     monkeypatch.setattr(sweep.images, "download", download)
     monkeypatch.setattr(sweep, "LLM", lambda *a: Fake("http://model.example", "k", "m"))
+    return s, db, state
+
+
+@pytest.fixture
+def pairs(shops):
+    """The two shops after their baseline, each then listing one more piece."""
+    s, db, state = shops
     state["shops"] |= {"Kaioland": [("1", "Other thing", "£1")], "FNC": [("2", "Another", "£2")]}
     sweep.run(db, s)  # the baseline
     state["shops"]["Kaioland"].append(("k", KAIO, "£420.00"))
@@ -925,3 +935,122 @@ def test_hashes_are_filled_in_for_old_rows_by_the_twins_command_and_a_sweep(pair
     assert (
         db.one("SELECT COUNT(*) n FROM listings WHERE photo != '' AND photo_hash IS NULL")["n"] == 0
     )
+
+
+def test_a_placeholder_is_counted_over_every_listing_not_only_the_picks(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    for n in range(3):  # shown nowhere, but the same picture: this is a shop's stock image
+        state["art"][f"x{n}.png"] = "k.png"
+        state["shops"]["FNC"].append((f"x{n}", f"Unrelated {n}", "\u00a35.00"))
+        state["model"][f"Unrelated {n}"] = (False, 0, "not for him")
+    state["same"] = {"same": False}
+    sweep.run(db, s)
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE photo_hash != ''")["n"] >= 5
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 0
+
+
+def test_a_statue_the_latest_read_no_longer_shows_still_matches_a_new_listing(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    state["shops"]["FNC"].pop()
+    sweep.run(db, s)
+    assert len(state["sent"]) == 1
+    state["shops"]["Kaioland"].pop()  # pushed off the shop's first page, still for sale
+    db.run("UPDATE listings SET last_seen = '2020-01-01 00:00:00' WHERE key = 'k'")
+    state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
+    sweep.run(db, s)
+    assert len(state["sent"]) == 1  # not announced again
+    page = TestClient(create_app(s, db)).get("/new").text
+    assert "\u00a3420.00" in page and "\u00a3389.00" in page
+    assert "https://Kaioland.example/k" in page
+
+
+def test_a_pick_first_seen_long_ago_is_not_compared(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    state["shops"]["FNC"].pop()
+    sweep.run(db, s)
+    db.run("UPDATE listings SET first_seen = '2020-01-01 00:00:00' WHERE key = 'k'")
+    state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
+    sweep.run(db, s)
+    assert len(state["sent"]) == 2 and twins.RECENT_DAYS == 180
+
+
+def test_the_backlog_groups_before_it_mails(shops):
+    s, db, state = shops
+    state["art"] = {"f.png": "k.png"}
+    state["shops"] = {
+        "Kaioland": [("k", KAIO, "\u00a3420.00")],
+        "FNC": [("f", FNC, "\u00a3389.00")],
+    }
+    sweep.run(db, s)  # the baseline stores both without a verdict
+    assert sweep.backlog(db, s, 80) == "backlog: 2 judged, 0 left, mail sent"
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"] and state["questions"] == []
+
+
+def test_once_the_cap_is_reached_photo_matches_and_stored_answers_still_apply(shops, monkeypatch):
+    s, db, state = shops
+    monkeypatch.setenv("TOYS_TWIN_CAP", "1")
+    state["shops"] = {
+        "Kaioland": [("1", "Other thing", "\u00a31")],
+        "FNC": [("2", "Another", "\u00a32")],
+    }
+    sweep.run(db, s)
+    state["art"] = {"y.png": "x.png"}  # these two share a picture and nothing in a name
+    state["same"] = {"same": False}
+    state["shops"]["Kaioland"] += [("k", KAIO, "\u00a31"), ("x", "Alpha Beta", "\u00a32")]
+    state["shops"]["FNC"] += [
+        ("f", FNC, "\u00a33"),
+        ("g", "Singularity Studio Link Zelda Legend", "\u00a34"),
+        ("y", "Gamma Delta", "\u00a35"),
+    ]
+    sweep.run(db, config.load())
+    assert len(state["questions"]) == 1  # the cap
+    linked = [r["key"] for r in db.all("SELECT key FROM listings WHERE twin_of IS NOT NULL")]
+    assert linked == ["y"]  # the identical picture was grouped after the cap was hit
+    # an answer already stored is applied when no question is left to ask
+    state["same"] = {"same": True}
+    sweep.pair_up(db, s, 5)  # asks the other pair once; the first pair's answer is stored
+    asked = len(state["questions"])
+    db.run("UPDATE listings SET twin_of = NULL")
+    assert sweep.pair_up(db, s, 0).startswith("twins: ")
+    assert len(state["questions"]) == asked
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] >= 1
+
+
+def test_the_twins_command_links_equal_photos_even_when_the_model_is_off(pairs, monkeypatch):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    state["same"] = None
+    sweep.run(db, s)
+    db.run("UPDATE listings SET twin_of = NULL")
+    monkeypatch.setattr(sweep, "LLM", lambda *a: LLM("", "", ""))
+    assert sweep.pair_up(db, s, 5) == "twins: 1 linked (the model is off: photos only)"
+
+
+def test_the_new_page_shows_every_shop_of_a_statue_inside_its_card(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    sweep.run(db, s)
+    page = TestClient(create_app(s, db)).get("/new").text
+    cells = page.split('<li class="cell">')[1:]
+    card = next(c for c in cells if "Singularity" in c)
+    for price, url in (
+        ("\u00a3420.00", "https://Kaioland.example/k"),
+        ("\u00a3389.00", "https://FNC.example/f"),
+    ):
+        assert price in card and f'href="{url}"' in card
+    assert "Kaioland" in card and "FNC" in card
+
+
+def test_the_card_lets_its_shop_list_show_below_the_photo_link():
+    with open(Path(sweep.__file__).parent / "static" / "app.css", encoding="utf-8") as f:
+        text = f.read()
+
+    def rule(name):
+        return text.split(name + " {")[1].split("}")[0]
+
+    # the link was height: 100% inside an overflow: hidden card, which clipped the list
+    assert "height: 100%" not in rule(".cell-link") and "flex: 1" in rule(".cell-link")
+    assert "flex-direction: column" in rule(".cell")

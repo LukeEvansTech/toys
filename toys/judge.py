@@ -158,22 +158,30 @@ def facts(db: DB, model: LLM, text: str) -> dict[str, str] | None:
 
 
 def same(
-    db: DB, model: LLM, one: tuple[str, str, bytes | None], two: tuple[str, str, bytes | None]
-):
+    db: DB,
+    model: LLM,
+    one: tuple[str, str, bytes | None],
+    two: tuple[str, str, bytes | None],
+    fresh: bool = True,
+) -> bool:
     """Whether two listings, each (shop, name, photo), are the same statue. False when the
     model is off, a photo is missing, or the call or its answer failed: both are then shown.
-    The pair is put in one fixed order, so A-B and B-A are one cached question."""
+    The pair is put in one fixed order, so A-B and B-A are one cached question. With
+    ``fresh`` False only an answer already stored counts and the model is not called."""
     first, second = sorted((one, two), key=lambda p: (p[0], p[1]))
     if not model.on or not first[2] or not second[2]:
         return False
     pair = [{"shop": p[0], "name": p[1]} for p in (first, second)]
     prompt = SAME.format(pair=json.dumps(pair, ensure_ascii=False))
-    answer = llm_cache.ask(
-        db,
-        model,
-        prompt,
-        [first[2], second[2]],
-        100,
-        ok=lambda a: isinstance(a.get("same"), bool),
-    )
+    photos = [first[2], second[2]]
+
+    def stated(a: dict) -> bool:
+        return isinstance(a.get("same"), bool)
+
+    if not fresh:
+        row = db.one(
+            "SELECT answer FROM llm_cache WHERE key = ?", llm_cache.key(model.model, prompt, photos)
+        )
+        return bool(row and stated(json.loads(row["answer"])) and json.loads(row["answer"])["same"])
+    answer = llm_cache.ask(db, model, prompt, photos, 100, ok=stated)
     return bool(answer and answer["same"])

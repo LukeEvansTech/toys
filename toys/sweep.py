@@ -154,6 +154,7 @@ def photo(db: DB, s: Settings, listing: dict) -> str:
     name = images.download(listing["image"], s.img_dir, referer=listing["url"])
     if name:
         db.run("UPDATE listings SET photo = ? WHERE id = ?", name, listing["id"])
+        twins.fingerprint(db, s, listing | {"photo": name, "photo_hash": None})
     return name
 
 
@@ -532,6 +533,9 @@ def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
                 "hidden by a keyword",
                 r["id"],
             )
+    # Grouped before anything is mailed: a statue two shops list is one card, and the photo
+    # check costs nothing.
+    twins.group(db, s, model, [dict(r) for r in db.all(OWED, -1)], s.twin_cap)
     note = "These were in the shops before the watch began."
     mails = []
     while True:
@@ -560,16 +564,14 @@ def pair_up(db: DB, s: Settings, cap: int) -> str:
             return "twins: failed: a sweep is running"
         c = s.common
         model = LLM(c.llm_url, c.llm_key, c.llm_model)
-        if not model.on:
-            return "twins: failed: the model is off"
         BUSY.set()
         try:
             twins.backfill(db, s, 1_000_000)
-            linked = twins.group(db, s, model, twins.on_sale(db), cap)
+            linked = twins.group(db, s, model, twins.recent(db), cap)
             twins.settle(db, [dict(r) for r in db.all(OWED, -1)])
         finally:
             BUSY.clear()
-        out = f"twins: {linked} linked"
+        out = f"twins: {linked} linked" + ("" if model.on else " (the model is off: photos only)")
         log.info("%s, model calls %s", out, model.usage.calls)
         return out
 

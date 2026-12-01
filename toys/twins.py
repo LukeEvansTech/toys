@@ -8,6 +8,7 @@ in ``listings.twin_of``, and the first one has NULL.
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import logging
 import re
@@ -39,6 +40,9 @@ SCALE = re.compile(r"\b\d+\s*[/:]\s*\d+\b|\b\d+(?:\.\d+)?\s*(?:cm|mm|inch|in)\b"
 # image shared by more than this many listings says nothing about any of them.
 MAX_BITS = 6
 PLACEHOLDER = 4
+# A statue is compared with picks first seen this recently, whether or not the shop's latest
+# read still showed it: the readers see only a shop's newest products.
+RECENT_DAYS = 180
 
 
 def dhash(raw: bytes, side: int = 8) -> str | None:
@@ -104,14 +108,19 @@ def link(db: DB, one: dict, other: dict) -> None:
     )
 
 
-def on_sale(db: DB) -> list[dict]:
-    """Judged, shown picks that their shop still lists (it showed them on its latest read)."""
+def recent(db: DB) -> list[dict]:
+    """Judged, shown picks first seen within ``RECENT_DAYS``. Whether the latest read of the
+    shop still showed one is not asked: a shop may well still have what its first page no
+    longer lists, and a card keeps such a member, with its link."""
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=RECENT_DAYS)).strftime(
+        runs.FORMAT
+    )
     return [
         dict(r)
         for r in db.all(
-            "SELECT * FROM listings l WHERE liked >= 2 AND dropped = 0 AND judged IS NOT NULL"
-            " AND last_seen >= (SELECT MAX(last_seen) FROM listings WHERE source = l.source)"
-            " ORDER BY id"
+            "SELECT * FROM listings WHERE liked >= 2 AND dropped = 0 AND judged IS NOT NULL"
+            " AND first_seen >= ? ORDER BY id",
+            since,
         )
     ]
 
@@ -137,7 +146,8 @@ def fingerprint(db: DB, s: Settings, r: dict) -> str:
 
 
 def backfill(db: DB, s: Settings, limit: int) -> int:
-    """Hash up to ``limit`` stored photos not yet hashed; returns how many were."""
+    """Hash up to ``limit`` stored photos not yet hashed, every listing's and not only the
+    picks': the placeholder check counts them all. Returns how many were tried."""
     rows = db.all(
         "SELECT * FROM listings WHERE photo != '' AND photo_hash IS NULL ORDER BY id DESC LIMIT ?",
         limit,
@@ -166,11 +176,11 @@ def same_photo(db: DB, r: dict, pool: list[dict]) -> list[dict]:
 def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
     """Link each of ``picks`` to the other shops' listings it is the same statue as: first
     the same photo (no question), then a similar name the model confirms from both photos.
-    At most ``cap`` questions reach the model (an answer already stored costs none). Returns
-    the number of links made."""
-    pool, asked, linked = on_sale(db), set(), 0
-    for p in pool:
-        fingerprint(db, s, p)
+    At most ``cap`` questions reach the model (an answer already stored costs none); once it
+    is reached only photo matches and stored answers are applied. Returns the number of
+    links made."""
+    backfill(db, s, 1_000_000)  # every listing with a photo counts towards a placeholder
+    pool, asked, linked, capped = recent(db), set(), 0, False
     for pick in picks:
         r = next((p for p in pool if p["id"] == pick["id"]), None)
         if r is None:
@@ -191,15 +201,16 @@ def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
             if head(mine) == head(theirs) or frozenset((r["id"], p["id"])) in asked:
                 continue
             asked.add(frozenset((r["id"], p["id"])))
-            if cap <= 0:
+            if cap <= 0 and not capped:
                 log.warning("twins: the cap on same-statue questions was reached")
-                return linked
+                capped = True  # no new questions; photos and stored answers still count
             before = model.usage.calls
             same = judge.same(
                 db,
                 model,
                 (r["source"], r["name"], jpeg(s, r)),
                 (p["source"], p["name"], jpeg(s, p)),
+                fresh=not capped,
             )
             if model.usage.calls > before:
                 cap -= 1
