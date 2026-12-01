@@ -40,6 +40,8 @@ SCALE = re.compile(r"\b\d+\s*[/:]\s*\d+\b|\b\d+(?:\.\d+)?\s*(?:cm|mm|inch|in)\b"
 # image shared by more than this many listings says nothing about any of them.
 MAX_BITS = 6
 PLACEHOLDER = 4
+# Failed model calls in a row after which a pass asks no more new questions.
+MAX_FAILURES = 3
 # A statue is compared with picks first seen this recently, whether or not the shop's latest
 # read still showed it: the readers see only a shop's newest products.
 RECENT_DAYS = 180
@@ -92,15 +94,18 @@ def head(r: dict) -> int:
     return r["twin_of"] or r["id"]
 
 
-def link(db: DB, one: dict, other: dict) -> None:
+def link(db: DB, one: dict, other: dict, how: str) -> None:
     """Put two listings, and every listing sharing a group with either, in one group, whose
-    head is the earliest of the heads."""
+    head is the earliest of the heads. ``how`` ('photo' or 'model') is kept on each listing
+    that joins a group by this link."""
     heads = {head(one), head(other)}
     first = min(heads)
     marks = ",".join("?" * len(heads))
     db.run(
-        "UPDATE listings SET twin_of = ? WHERE id != ?"
+        "UPDATE listings SET twin_how = CASE WHEN twin_of IS NULL THEN ? ELSE twin_how END,"
+        " twin_of = ? WHERE id != ?"
         f" AND (id IN ({marks}) OR twin_of IN ({marks}))",
+        how,
         first,
         first,
         *heads,
@@ -157,20 +162,40 @@ def backfill(db: DB, s: Settings, limit: int) -> int:
     return len(rows)
 
 
+def near(db: DB, h: str) -> list[dict]:
+    """Every listing, of any kind, whose photo is the same picture as hash ``h``."""
+    return [
+        x
+        for x in db.all("SELECT id, source, photo_hash FROM listings WHERE photo_hash != ''")
+        if apart(x["photo_hash"], h) <= MAX_BITS
+    ]
+
+
 def same_photo(db: DB, r: dict, pool: list[dict]) -> list[dict]:
     """The other shops' listings in ``pool`` whose photo is the same picture as ``r``'s. A
     picture shared by more than ``PLACEHOLDER`` listings is a placeholder or a logo: none."""
     if not r["photo_hash"]:
         return []
-    near = [
-        x
-        for x in db.all("SELECT id, source, photo_hash FROM listings WHERE photo_hash != ''")
-        if apart(x["photo_hash"], r["photo_hash"]) <= MAX_BITS
-    ]
-    if len(near) > PLACEHOLDER:
+    found = near(db, r["photo_hash"])
+    if len(found) > PLACEHOLDER:
         return []
-    ids = {x["id"] for x in near}
+    ids = {x["id"] for x in found}
     return [p for p in pool if p["id"] in ids and p["source"] != r["source"]]
+
+
+def unlink_placeholders(db: DB) -> int:
+    """Undo the links made on a picture that has since become a placeholder (more listings
+    now show it). A link the model confirmed stays. The listings are not announced again:
+    what was mailed stays mailed, and they simply show as two."""
+    undone = 0
+    for m in db.all(
+        "SELECT id, photo_hash FROM listings WHERE twin_how = 'photo' AND twin_of IS NOT NULL"
+        " AND photo_hash != ''"
+    ):
+        if len(near(db, m["photo_hash"])) > PLACEHOLDER:
+            db.run("UPDATE listings SET twin_of = NULL, twin_how = NULL WHERE id = ?", m["id"])
+            undone += 1
+    return undone
 
 
 def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
@@ -180,7 +205,8 @@ def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
     is reached only photo matches and stored answers are applied. Returns the number of
     links made."""
     backfill(db, s, 1_000_000)  # every listing with a photo counts towards a placeholder
-    pool, asked, linked, capped = recent(db), set(), 0, False
+    unlink_placeholders(db)
+    pool, asked, linked, capped, failures = recent(db), set(), 0, False, 0
     for pick in picks:
         r = next((p for p in pool if p["id"] == pick["id"]), None)
         if r is None:
@@ -190,32 +216,34 @@ def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
                 db.one("SELECT id, twin_of FROM listings WHERE id = ?", x["id"]) for x in (r, p)
             )
             if head(mine) != head(theirs):
-                link(db, mine, theirs)
+                link(db, mine, theirs, "photo")
                 linked += 1
-        near = candidates(
+        close = candidates(
             r["name"], [(p["id"], p["name"]) for p in pool if p["source"] != r["source"]]
         )
-        for p in (p for p in pool if p["id"] in near):
+        for p in (p for p in pool if p["id"] in close):
             mine = db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"])
             theirs = db.one("SELECT id, twin_of FROM listings WHERE id = ?", p["id"])
             if head(mine) == head(theirs) or frozenset((r["id"], p["id"])) in asked:
                 continue
             asked.add(frozenset((r["id"], p["id"])))
-            if cap <= 0 and not capped:
-                log.warning("twins: the cap on same-statue questions was reached")
+            if not capped and (cap <= 0 or failures >= MAX_FAILURES):
+                log.warning(
+                    "twins: no more same-statue questions this pass (%s)",
+                    "cap reached" if cap <= 0 else f"{failures} failed calls in a row",
+                )
                 capped = True  # no new questions; photos and stored answers still count
-            before = model.usage.calls
-            same = judge.same(
+            same, attempted, failed = judge.same(
                 db,
                 model,
                 (r["source"], r["name"], jpeg(s, r)),
                 (p["source"], p["name"], jpeg(s, p)),
                 fresh=not capped,
             )
-            if model.usage.calls > before:
-                cap -= 1
+            cap -= attempted  # a call that timed out counts: the library counts only answers
+            failures = (failures + 1) if failed else (0 if attempted else failures)
             if same:
-                link(db, mine, theirs)
+                link(db, mine, theirs, "model")
                 linked += 1
     return linked
 
@@ -255,12 +283,14 @@ def cards(db: DB, rows: list[dict]) -> list[dict]:
         shown.setdefault(head(m), []).append(dict(m))
     out, done = [], set()
     for r in rows:
-        key = head(db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"]))
+        mine = db.one("SELECT id, twin_of, dropped FROM listings WHERE id = ?", r["id"])
+        key = head(mine)
         if key in done:
             continue
         done.add(key)
-        members = shown.get(key) or [r]
-        if r["id"] not in {m["id"] for m in members}:
-            members = [r]  # the row itself is shown by the caller: never fewer than it
-        out.append(members[0] | {"shops": members, "liked": max(m["liked"] for m in members)})
+        # The group is stood for by its earliest member that is judged and not dropped, so a
+        # listing dropped meanwhile does not take its statue with it.
+        members = shown.get(key) or ([] if mine["dropped"] else [r])
+        if members:
+            out.append(members[0] | {"shops": members, "liked": max(m["liked"] for m in members)})
     return out

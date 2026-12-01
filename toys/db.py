@@ -69,6 +69,8 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "twin_of", "INTEGER")
     # A hex difference hash of the stored photo; NULL until computed, '' for no usable photo.
     add_column(c, "listings", "photo_hash", "TEXT")
+    # How a member joined its group: 'photo' or 'model'; NULL for a head, or when alone.
+    add_column(c, "listings", "twin_how", "TEXT")
 
 
 def open_db(path: Path) -> DB:

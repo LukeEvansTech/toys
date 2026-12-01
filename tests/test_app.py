@@ -755,8 +755,9 @@ def shops(env, monkeypatch):
 
     class Fake(LLM):
         def ask(self, prompt, photos=None, max_tokens=1500):  # pylint: disable=unused-argument
-            self.usage.calls += 1
             state["questions"].append(prompt)
+            if state["same"] is not None:  # the library counts only an answer it got
+                self.usage.calls += 1
             return state["same"]
 
     monkeypatch.setattr(sweep.sources, "jobs", jobs)
@@ -860,7 +861,7 @@ def test_the_cap_on_questions_is_honoured_and_logged(pairs, monkeypatch, caplog)
     monkeypatch.setenv("TOYS_TWIN_CAP", "1")
     sweep.run(db, config.load())
     assert len(state["questions"]) == 1
-    assert "cap on same-statue questions" in caplog.text
+    assert "same-statue questions this pass (cap reached)" in caplog.text
 
 
 def test_twins_links_picks_already_stored_and_asks_each_pair_once(pairs):
@@ -1054,3 +1055,94 @@ def test_the_card_lets_its_shop_list_show_below_the_photo_link():
     # the link was height: 100% inside an overflow: hidden card, which clipped the list
     assert "height: 100%" not in rule(".cell-link") and "flex: 1" in rule(".cell-link")
     assert "flex-direction: column" in rule(".cell")
+
+
+def test_a_statue_whose_representative_is_dropped_meanwhile_is_mailed_by_another_member(
+    pairs, monkeypatch
+):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    settle = twins.settle
+
+    def settle_then_drop(db_, picks):
+        out = settle(db_, picks)  # reduced to one: the first shop's listing
+        db_.run("UPDATE listings SET dropped = 1 WHERE key = ?", out[0]["key"])  # its page failed
+        return out
+
+    monkeypatch.setattr(sweep.twins, "settle", settle_then_drop)
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    html = mailed(db)
+    assert "\u00a3389.00" in html and "\u00a3420.00" not in html
+    assert db.one("SELECT mailed FROM listings WHERE key = 'f'")["mailed"]
+    page = TestClient(create_app(s, db)).get("/new").text
+    assert "\u00a3389.00" in page and "\u00a3420.00" not in page
+
+
+@pytest.fixture
+def crowd(shops):
+    """Two Kaioland and three FNC listings, every pair a name candidate, none a photo match;
+    the model never answers."""
+    s, db, state = shops
+    state["shops"] = {
+        "Kaioland": [("1", "Other thing", "\u00a31")],
+        "FNC": [("2", "Another", "\u00a32")],
+    }
+    sweep.run(db, s)
+    state["same"] = None
+    state["shops"]["Kaioland"] += [
+        (f"k{n}", f"Singularity Link Zelda {w}", "\u00a31") for n, w in enumerate(("Alpha", "Beta"))
+    ]
+    state["shops"]["FNC"] += [
+        (f"f{n}", f"Singularity Link Zelda {w}", "\u00a31")
+        for n, w in enumerate(("Gamma", "Delta", "Epsilon"))
+    ]
+    return s, db, state
+
+
+def test_the_cap_counts_calls_that_failed(crowd, monkeypatch):
+    _, db, state = crowd
+    monkeypatch.setenv("TOYS_TWIN_CAP", "1")
+    sweep.run(db, config.load())
+    assert len(state["questions"]) == 1
+
+
+def test_a_pass_stops_asking_after_three_failures_in_a_row(crowd, caplog):
+    s, db, state = crowd
+    sweep.run(db, s)
+    assert len(state["questions"]) == 3
+    assert caplog.text.count("no more same-statue questions") == 1
+
+
+def test_a_link_made_on_a_picture_that_became_a_placeholder_is_undone(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    sweep.run(db, s)
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1
+    assert db.one("SELECT twin_how FROM listings WHERE twin_of IS NOT NULL")["twin_how"] == "photo"
+    for n in range(3):  # later listings, none of them picks, use the same picture
+        state["art"][f"x{n}.png"] = "k.png"
+        state["shops"]["FNC"].append((f"x{n}", f"Unrelated {n}", "\u00a35.00"))
+        state["model"][f"Unrelated {n}"] = (False, 0, "not for him")
+    state["same"] = {"same": False}
+    sweep.run(db, s)
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 0
+    assert subjects(state) == ["Toys: 1 for you, 0 other new", "Toys: 0 for you, 3 other new"]
+    assert (
+        db.one("SELECT COUNT(*) n FROM listings WHERE mailed IS NOT NULL AND liked >= 2")["n"] == 2
+    )
+    page = TestClient(create_app(s, db)).get("/new").text
+    assert len([c for c in page.split('<li class="cell">') if "Singularity" in c]) == 2
+
+
+def test_a_link_the_model_confirmed_survives_the_picture_becoming_a_placeholder(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    for n in range(3):
+        state["art"][f"x{n}.png"] = "k.png"
+        state["shops"]["FNC"].append((f"x{n}", f"Unrelated {n}", "\u00a35.00"))
+        state["model"][f"Unrelated {n}"] = (False, 0, "not for him")
+    sweep.run(db, s)  # five listings share the picture: only the model can link these two
+    assert db.one("SELECT twin_how FROM listings WHERE twin_of IS NOT NULL")["twin_how"] == "model"
+    assert twins.unlink_placeholders(db) == 0  # the pass itself leaves it: no re-linking
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1

@@ -250,7 +250,7 @@ def judge_new(
         r.update(dropped=0, liked=liked, reason=reason, photo=name)
         out["picks" if liked >= 2 else "rest"].append(r)
     out["picks"].sort(key=lambda r: -r["liked"])
-    if pair and out["picks"]:
+    if pair:  # also with no pick: a new photo can make an old link a placeholder's
         twins.group(db, s, model, out["picks"], s.twin_cap)
         out["picks"] = twins.settle(db, out["picks"])
     # One mail carries only so many. The rest stay new, so the next sweep's mail has them.
@@ -384,7 +384,8 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
     c = s.common
     # A listing's own page may have dropped it while this sweep was judging.
     gone = {r["id"] for r in db.all("SELECT id FROM listings WHERE dropped = 1")}
-    picks = twins.cards(db, [r for r in sorted_["picks"] if r["id"] not in gone])
+    # A dropped listing is not left to stand for its statue: cards picks another member.
+    picks = twins.cards(db, sorted_["picks"])
     rest = [r for r in sorted_["rest"] if r["id"] not in gone]
     if not picks and not rest:
         return "nothing new"
