@@ -294,3 +294,19 @@ textarea.input {
   max-width: 65ch;
   white-space: pre-line;
 }
+
+.shops {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
+  list-style: none;
+  font-size: var(--text-xs);
+}
+
+.shops a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  text-decoration: none;
+}

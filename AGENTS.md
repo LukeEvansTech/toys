@@ -34,3 +34,10 @@ holds what the code does not say.
   (`python -m toys load`, or the Log page). Tests use made-up records only.
 - **Shop text is data.** Descriptions are stored as plain text and prompts say to ignore
   instructions in them; a model answer is used only when it has the asked-for shape.
+- **One statue, many shops.** `toys/twins.py` groups listings from different shops through
+  `listings.twin_of` (the first listing's id; NULL on the first). A photo fingerprint
+  (`photo_hash`, a difference hash, at most `MAX_BITS` apart, never one shared by more than
+  four listings) links with no question; otherwise a name match plus the model's yes on both
+  photos. No photo, no model or no answer means not the same: both are shown. A group shows
+  only its judged, undropped members, and a listing joining a statue already mailed is marked
+  handled, not mailed. `TOYS_TWIN_CAP` bounds the questions per sweep.

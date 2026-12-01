@@ -9,7 +9,8 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import collect, runs
-from toys import collection, config, judge, profile, sources, sweep
+from fieldkit.llm import LLM
+from toys import collection, config, judge, profile, sources, sweep, twins
 from toys.db import open_db
 from toys.web import create_app
 
@@ -666,3 +667,261 @@ def test_pages_mail_and_alert_follow_the_shared_design(env, monkeypatch):
     assert "/mail" in mail and "Read this on the web" in mail
     heartbeat = sweep.render(s, [], [], [], [], "Toys: nothing new", "Nothing new")[0]
     assert "Open Toys" in heartbeat and "/mail" not in heartbeat
+
+
+KAIO = "Legend Of Zelda Singularity Studio Link Resin Statue"
+FNC = "\u3010PRE-ORDER\u3011Singularity Studio Link"
+
+
+def test_the_noise_in_a_name_is_not_what_it_is_called():
+    assert twins.tokens(KAIO) == {"legend", "zelda", "singularity", "link"}
+    assert twins.tokens(FNC) == {"singularity", "link"}
+    assert twins.tokens("[In Stock] Prime One 1/4 Hero Statue (Deluxe Ver.) 45cm") == {
+        "prime",
+        "one",
+        "hero",
+    }
+
+
+def test_the_candidate_rule_matches_the_same_statue_and_not_a_lookalike():
+    assert twins.alike(KAIO, FNC) == 2  # the real pair: one shop adds the franchise
+    # the same studio's other character; the same character by another studio
+    assert not twins.alike(FNC, "Singularity Studio Zelda Statue")
+    assert not twins.alike(FNC, "Prime One Studio Link Statue")
+    # a bare character name is never enough, whatever it sits in
+    assert not twins.alike("Link", "Link & Zelda Duo Statue")
+    assert not twins.alike("Link Statue", "Singularity Studio Link")
+    # with the maker named, "Link" against "Link & Zelda" is a candidate: names cannot tell a
+    # larger piece from the same one, so the model is asked and says no
+    assert twins.alike("Singularity Studio Link", "Singularity Studio Link & Zelda")
+    others = [
+        (1, "Singularity Studio Zelda"),
+        (2, KAIO),
+        (3, "Singularity Link Zelda Duo"),
+        (4, FNC),
+    ]
+    assert twins.candidates(FNC, others, cap=2) == [2, 3]
+
+
+def art(seed, quality=90, scale=1.0, size=(450, 640)):
+    """A synthetic product shot: grey background, a few shapes laid out from the seed."""
+    import random  # pylint: disable=import-outside-toplevel
+
+    from PIL import Image, ImageDraw  # pylint: disable=import-outside-toplevel
+
+    rng, im = random.Random(seed), Image.new("RGB", size, (235, 235, 235))
+    draw = ImageDraw.Draw(im)
+    for _ in range(4):
+        x, y = rng.randrange(20, 300), rng.randrange(20, 440)
+        box = (x, y, x + rng.randrange(60, 150), y + rng.randrange(100, 190))
+        shape = draw.ellipse if rng.random() < 0.5 else draw.rectangle
+        shape(box, fill=tuple(rng.randrange(0, 120) for _ in range(3)))
+    if scale != 1.0:
+        im = im.resize((int(size[0] * scale), int(size[1] * scale)))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=quality)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def pairs(env, monkeypatch):
+    """Two shops, each listing a piece with a stored photo; the fake model's answers to the
+    same-statue question come from ``state['same']`` (a dict, or None for a failed call)."""
+    s, db, state = env
+    state.update(same={"same": True}, questions=[], shops={"Kaioland": [], "FNC": []}, art={})
+
+    def jobs():
+        return [
+            (
+                n,
+                lambda n=n: [
+                    collect.Item(
+                        k, nm, f"https://{n}.example/{k}", p, f"https://{n}.example/{k}.png"
+                    )
+                    for k, nm, p in state["shops"][n]
+                ],
+            )
+            for n in state["shops"]
+        ]
+
+    def download(url, *_a, **_k):
+        name = url.rsplit("/", 1)[1]
+        seed = state["art"].get(name, name)  # two listings can show one picture, re-encoded
+        (s.img_dir / name).write_bytes(art(seed, 95 if name.startswith("k") else 55))
+        return name
+
+    class Fake(LLM):
+        def ask(self, prompt, photos=None, max_tokens=1500):  # pylint: disable=unused-argument
+            self.usage.calls += 1
+            state["questions"].append(prompt)
+            return state["same"]
+
+    monkeypatch.setattr(sweep.sources, "jobs", jobs)
+    monkeypatch.setattr(sweep.images, "download", download)
+    monkeypatch.setattr(sweep, "LLM", lambda *a: Fake("http://model.example", "k", "m"))
+    state["shops"] |= {"Kaioland": [("1", "Other thing", "£1")], "FNC": [("2", "Another", "£2")]}
+    sweep.run(db, s)  # the baseline
+    state["shops"]["Kaioland"].append(("k", KAIO, "£420.00"))
+    state["shops"]["FNC"].append(("f", FNC, "£389.00"))
+    return s, db, state
+
+
+def mailed(db):
+    return sweep.last_mail(db)["html"]
+
+
+def test_one_statue_in_two_shops_is_one_card_with_both_prices(pairs):
+    s, db, state = pairs
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    html = mailed(db)
+    assert "\u00a3420.00" in html and "\u00a3389.00" in html and "Open at Kaioland" in html
+    assert "Open at FNC" in html and html.count("Singularity") == 1
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE mailed IS NOT NULL")["n"] == 2
+    client = TestClient(create_app(s, db))
+    new = client.get("/new").text
+    assert new.count('class="cell"') == 1 and "\u00a3420.00" in new and "\u00a3389.00" in new
+    head = db.one("SELECT id FROM listings WHERE key = 'k'")["id"]
+    assert "\u00a3389.00" in client.get(f"/listing/{head}").text
+
+
+def test_a_pair_the_model_calls_different_stays_two_cards(pairs):
+    s, db, state = pairs
+    state["same"] = {"same": False}
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 2 for you, 0 other new"]
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 0
+
+
+@pytest.mark.parametrize("answer", [None, {"same": "yes"}, {"drop": False}])
+def test_a_failed_or_malformed_answer_leaves_two_cards(pairs, answer):
+    s, db, state = pairs
+    state["same"] = answer
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 2 for you, 0 other new"]
+    assert db.one("SELECT COUNT(*) n FROM llm_cache WHERE answer LIKE '%same%'")["n"] == 0
+
+
+def test_a_listing_with_no_photo_is_not_asked_about(pairs, monkeypatch):
+    s, db, state = pairs
+    monkeypatch.setattr(sweep.images, "download", lambda *a, **k: "")
+    state["shops"]["FNC"][-1] = ("f", FNC, "\u00a3389.00")
+    db.run("UPDATE listings SET image = ''")
+    state["shops"]["Kaioland"][-1] = ("k", KAIO, "\u00a3420.00")
+    sweep.run(db, s)
+    assert state["questions"] == []
+
+
+def test_a_listing_that_joins_a_statue_already_mailed_is_not_mailed_again(pairs):
+    s, db, state = pairs
+    state["shops"]["FNC"].pop()
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
+    sweep.run(db, s)
+    assert len(state["sent"]) == 1  # not announced again
+    assert db.one("SELECT mailed FROM listings WHERE key = 'f'")["mailed"]  # nor owed for ever
+    assert db.all(sweep.OWED, -1) == []
+    page = TestClient(create_app(s, db)).get("/new").text
+    assert page.count('class="cell"') == 1 and "\u00a3389.00" in page
+
+
+def test_a_dropped_member_is_not_shown_through_its_group(pairs):
+    s, db, _ = pairs
+    sweep.run(db, s)
+    db.run("UPDATE listings SET dropped = 1 WHERE key = 'f'")
+    client = TestClient(create_app(s, db))
+    page = client.get("/new").text
+    assert "\u00a3420.00" in page and "\u00a3389.00" not in page
+    assert [
+        m["key"]
+        for m in twins.cards(db, [dict(db.one("SELECT * FROM listings WHERE key = 'k'"))])[0][
+            "shops"
+        ]
+    ] == ["k"]
+
+
+def test_the_cap_on_questions_is_honoured_and_logged(pairs, monkeypatch, caplog):
+    _, db, state = pairs
+    state["same"] = {"same": False}
+    state["shops"]["FNC"].append(
+        ("g", "Singularity Studio Link Zelda Legend Statue", "\u00a3400.00")
+    )
+    monkeypatch.setenv("TOYS_TWIN_CAP", "1")
+    sweep.run(db, config.load())
+    assert len(state["questions"]) == 1
+    assert "cap on same-statue questions" in caplog.text
+
+
+def test_twins_links_picks_already_stored_and_asks_each_pair_once(pairs):
+    s, db, state = pairs
+    state["same"] = None  # the model was down during the sweep
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 2 for you, 0 other new"]
+    state["same"] = {"same": True}
+    assert sweep.pair_up(db, s, 10) == "twins: 1 linked"
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1
+    asked = len(state["questions"])
+    for _ in range(3):
+        sweep.pair_up(db, s, 10)
+    state["same"] = {"same": False}
+    assert len(state["questions"]) == asked
+    # the other order of the same pair is the same question
+    again = sweep.pair_up(db, s, 10)
+    assert again == "twins: 0 linked" and len(state["questions"]) == asked
+
+
+def test_a_photo_hash_survives_a_re_encode_and_tells_other_pictures_apart():
+    base = twins.dhash(art("zelda", 95))
+    assert len(base) == 16
+    # one picture saved at lower quality and a little smaller: the pair the shops show
+    reencoded = [
+        twins.apart(base, twins.dhash(art("zelda", q, sc)))
+        for q, sc in ((60, 1), (40, 0.97), (75, 1.04))
+    ]
+    # other statues on the same plain background
+    others = [twins.apart(base, twins.dhash(art(f"other{n}"))) for n in range(8)]
+    assert max(reencoded) <= twins.MAX_BITS < min(others) - 10, (reencoded, others)
+    assert twins.dhash(b"not an image") is None
+
+
+def test_the_same_picture_in_two_shops_is_one_statue_without_asking_the_model(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}  # the studio's own promotional image, re-encoded
+    state["same"] = None  # a model that never answers cannot be needed
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert state["questions"] == []
+    html = mailed(db)
+    assert "£420.00" in html and "£389.00" in html and html.count("Singularity") == 1
+
+
+def test_the_photo_signal_comes_before_the_name_and_needs_no_name_match(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    state["shops"]["FNC"][-1] = ("f", "Completely different words", "£389.00")
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"] and state["questions"] == []
+
+
+def test_a_picture_shared_by_many_listings_is_a_placeholder_and_groups_nothing(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    for n in range(4):  # more listings than a statue has shops, all showing that picture
+        state["art"][f"x{n}.png"] = "k.png"
+        state["shops"]["FNC"].append((f"x{n}", f"Unrelated thing {n}", "£5.00"))
+    state["same"] = {"same": False}
+    sweep.run(db, s)
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 0
+
+
+def test_hashes_are_filled_in_for_old_rows_by_the_twins_command_and_a_sweep(pairs):
+    s, db, _ = pairs
+    sweep.run(db, s)
+    db.run("UPDATE listings SET photo_hash = NULL")
+    assert twins.backfill(db, s, 1) == 1
+    assert db.one("SELECT COUNT(*) n FROM listings WHERE photo_hash IS NULL")["n"] > 0
+    sweep.pair_up(db, s, 10)
+    assert (
+        db.one("SELECT COUNT(*) n FROM listings WHERE photo != '' AND photo_hash IS NULL")["n"] == 0
+    )

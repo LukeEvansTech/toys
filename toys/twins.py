@@ -1,0 +1,255 @@
+"""The same statue listed by two shops: find it, confirm it, show it once.
+
+Names find the candidates, in code and for nothing; only the model, looking at both photos,
+says two are the same. Anything short of a yes (no photo, no model, no answer) leaves both
+listings shown. A statue is stored as a group: each later listing points at the first one's id
+in ``listings.twin_of``, and the first one has NULL.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import re
+import unicodedata
+
+from fieldkit import images, runs
+from fieldkit.db import DB
+from fieldkit.llm import LLM
+from PIL import Image
+
+from . import judge
+from .config import Settings
+
+log = logging.getLogger(__name__)
+MAX_CANDIDATES = 3
+# Words a shop adds to a name that say nothing about which statue it is: order status, the
+# kind of thing, the material, the edition, and filler.
+NOISE = set(
+    "pre order preorder orders stock instock in out sold sale new available backorder "
+    "statue statues figure figures figurine model kit garage resin pvc licensed licenced "
+    "official authorized authentic collectible collectable scale studio studios "
+    "edition ver version deluxe standard regular exclusive limited special bonus normal "
+    "the a an of and for with by to on".split()
+)
+SCALE = re.compile(r"\b\d+\s*[/:]\s*\d+\b|\b\d+(?:\.\d+)?\s*(?:cm|mm|inch|in)\b")
+
+
+# Photos of one statue differ by a few bits (a re-encode, a slight resize); a placeholder
+# image shared by more than this many listings says nothing about any of them.
+MAX_BITS = 6
+PLACEHOLDER = 4
+
+
+def dhash(raw: bytes, side: int = 8) -> str | None:
+    """A difference hash of an image as hex: grey, shrunk to (side+1) x side, one bit per pixel
+    for whether it is brighter than its right-hand neighbour. None when it is not an image."""
+    try:
+        img = Image.open(io.BytesIO(raw)).convert("L").resize((side + 1, side), Image.LANCZOS)
+    except (OSError, ValueError):
+        return None
+    px = list(img.tobytes())
+    bits = "".join(
+        "1" if px[y * (side + 1) + x] > px[y * (side + 1) + x + 1] else "0"
+        for y in range(side)
+        for x in range(side)
+    )
+    return f"{int(bits, 2):0{side * side // 4}x}"
+
+
+def apart(one: str, other: str) -> int:
+    """The number of bits two fingerprints differ by."""
+    return (int(one, 16) ^ int(other, 16)).bit_count()
+
+
+def tokens(name: str) -> set[str]:
+    """The informative words of a listing's name: lower case, brackets of any style and
+    punctuation gone, scale and size gone, noise words gone."""
+    text = SCALE.sub(" ", unicodedata.normalize("NFKC", name).casefold())
+    return {w for w in re.findall(r"\w+", text) if w not in NOISE}
+
+
+def alike(one: str, other: str) -> int:
+    """How many informative words two names share when they read as one statue, else 0: at
+    least two shared, and the smaller name's words (nearly) all in the larger. One word may be
+    missing from a name of four or more, two from eight, and so on."""
+    a, b = sorted((tokens(one), tokens(other)), key=len)
+    shared = len(a & b)
+    return shared if shared >= 2 and len(a) - shared <= len(a) // 4 else 0
+
+
+def candidates(name: str, others: list[tuple[int, str]], cap: int = MAX_CANDIDATES) -> list[int]:
+    """The ids, best overlap first, of the (id, name) pairs that could be the same statue."""
+    scored = [(alike(name, n), i) for i, n in others]
+    return [i for s, i in sorted((x for x in scored if x[0]), key=lambda x: (-x[0], x[1]))][:cap]
+
+
+def head(r: dict) -> int:
+    return r["twin_of"] or r["id"]
+
+
+def link(db: DB, one: dict, other: dict) -> None:
+    """Put two listings, and every listing sharing a group with either, in one group, whose
+    head is the earliest of the heads."""
+    heads = {head(one), head(other)}
+    first = min(heads)
+    marks = ",".join("?" * len(heads))
+    db.run(
+        "UPDATE listings SET twin_of = ? WHERE id != ?"
+        f" AND (id IN ({marks}) OR twin_of IN ({marks}))",
+        first,
+        first,
+        *heads,
+        *heads,
+    )
+
+
+def on_sale(db: DB) -> list[dict]:
+    """Judged, shown picks that their shop still lists (it showed them on its latest read)."""
+    return [
+        dict(r)
+        for r in db.all(
+            "SELECT * FROM listings l WHERE liked >= 2 AND dropped = 0 AND judged IS NOT NULL"
+            " AND last_seen >= (SELECT MAX(last_seen) FROM listings WHERE source = l.source)"
+            " ORDER BY id"
+        )
+    ]
+
+
+def jpeg(s: Settings, r: dict) -> bytes | None:
+    if not r["photo"] or not (s.img_dir / r["photo"]).is_file():
+        return None
+    return images.as_jpeg((s.img_dir / r["photo"]).read_bytes(), 768)
+
+
+def fingerprint(db: DB, s: Settings, r: dict) -> str:
+    """The listing's photo hash, computed and kept on first need; '' when it has no usable
+    photo."""
+    if r["photo_hash"] is not None:
+        return r["photo_hash"]
+    path = s.img_dir / r["photo"]
+    if not r["photo"] or not path.is_file():
+        return ""  # nothing to hash yet: asked again once the photo is stored
+    found = dhash(path.read_bytes()) or ""
+    r["photo_hash"] = found
+    db.run("UPDATE listings SET photo_hash = ? WHERE id = ?", found, r["id"])
+    return found
+
+
+def backfill(db: DB, s: Settings, limit: int) -> int:
+    """Hash up to ``limit`` stored photos not yet hashed; returns how many were."""
+    rows = db.all(
+        "SELECT * FROM listings WHERE photo != '' AND photo_hash IS NULL ORDER BY id DESC LIMIT ?",
+        limit,
+    )
+    for r in rows:
+        fingerprint(db, s, dict(r))
+    return len(rows)
+
+
+def same_photo(db: DB, r: dict, pool: list[dict]) -> list[dict]:
+    """The other shops' listings in ``pool`` whose photo is the same picture as ``r``'s. A
+    picture shared by more than ``PLACEHOLDER`` listings is a placeholder or a logo: none."""
+    if not r["photo_hash"]:
+        return []
+    near = [
+        x
+        for x in db.all("SELECT id, source, photo_hash FROM listings WHERE photo_hash != ''")
+        if apart(x["photo_hash"], r["photo_hash"]) <= MAX_BITS
+    ]
+    if len(near) > PLACEHOLDER:
+        return []
+    ids = {x["id"] for x in near}
+    return [p for p in pool if p["id"] in ids and p["source"] != r["source"]]
+
+
+def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
+    """Link each of ``picks`` to the other shops' listings it is the same statue as: first
+    the same photo (no question), then a similar name the model confirms from both photos.
+    At most ``cap`` questions reach the model (an answer already stored costs none). Returns
+    the number of links made."""
+    pool, asked, linked = on_sale(db), set(), 0
+    for p in pool:
+        fingerprint(db, s, p)
+    for pick in picks:
+        r = next((p for p in pool if p["id"] == pick["id"]), None)
+        if r is None:
+            continue
+        for p in same_photo(db, r, pool):
+            mine, theirs = (
+                db.one("SELECT id, twin_of FROM listings WHERE id = ?", x["id"]) for x in (r, p)
+            )
+            if head(mine) != head(theirs):
+                link(db, mine, theirs)
+                linked += 1
+        near = candidates(
+            r["name"], [(p["id"], p["name"]) for p in pool if p["source"] != r["source"]]
+        )
+        for p in (p for p in pool if p["id"] in near):
+            mine = db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"])
+            theirs = db.one("SELECT id, twin_of FROM listings WHERE id = ?", p["id"])
+            if head(mine) == head(theirs) or frozenset((r["id"], p["id"])) in asked:
+                continue
+            asked.add(frozenset((r["id"], p["id"])))
+            if cap <= 0:
+                log.warning("twins: the cap on same-statue questions was reached")
+                return linked
+            before = model.usage.calls
+            same = judge.same(
+                db,
+                model,
+                (r["source"], r["name"], jpeg(s, r)),
+                (p["source"], p["name"], jpeg(s, p)),
+            )
+            if model.usage.calls > before:
+                cap -= 1
+            if same:
+                link(db, mine, theirs)
+                linked += 1
+    return linked
+
+
+def settle(db: DB, picks: list[dict]) -> list[dict]:
+    """One pick per statue, in order. A statue already mailed under another listing is not
+    news: its owed picks are marked handled and left out."""
+    out, seen = [], set()
+    for r in picks:
+        key = head(db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        if db.one(
+            "SELECT 1 FROM listings WHERE (id = ? OR twin_of = ?) AND mailed IS NOT NULL", key, key
+        ):
+            db.run(
+                "UPDATE listings SET mailed = ? WHERE (id = ? OR twin_of = ?) AND mailed IS NULL"
+                " AND liked >= 2 AND judged IS NOT NULL",
+                runs.now(),
+                key,
+                key,
+            )
+            continue
+        out.append(r)
+    return out
+
+
+def cards(db: DB, rows: list[dict]) -> list[dict]:
+    """One card per statue: the earliest shown listing's row, with ``shops`` holding every
+    shown listing of the statue. A dropped or unjudged member is never in it."""
+    shown: dict[int, list[dict]] = {}
+    for m in db.all(
+        "SELECT * FROM listings WHERE judged IS NOT NULL AND dropped = 0 AND (twin_of IS NOT NULL"
+        " OR id IN (SELECT twin_of FROM listings WHERE twin_of IS NOT NULL)) ORDER BY id"
+    ):
+        shown.setdefault(head(m), []).append(dict(m))
+    out, done = [], set()
+    for r in rows:
+        key = head(db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"]))
+        if key in done:
+            continue
+        done.add(key)
+        members = shown.get(key) or [r]
+        if r["id"] not in {m["id"] for m in members}:
+            members = [r]  # the row itself is shown by the caller: never fewer than it
+        out.append(members[0] | {"shops": members, "liked": max(m["liked"] for m in members)})
+    return out

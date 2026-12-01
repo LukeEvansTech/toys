@@ -5,6 +5,9 @@
 <h1 class="title">{{ r.name }}</h1>
 <p class="buy"><span class="price">{{ r.price or 'No price shown' }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a></p>
 {% if r.reason %}<p class="why">{{ r.reason }}</p>{% endif %}
+{% if shops | length > 1 %}
+<ul class="shops">{% for x in shops %}<li><a href="{{ x.url }}" rel="noopener noreferrer"><span class="code">{{ x.source }}</span> <span class="price">{{ x.price or 'No price shown' }}</span></a></li>{% endfor %}</ul>
+{% endif %}
 {% if facts %}
 <dl class="facts">{% for label, value in facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
 {% endif %}

@@ -16,7 +16,7 @@ from fieldkit import design, images, metrics, runs, scheduler
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 
-from . import collection, profile, sweep
+from . import collection, profile, sweep, twins
 from .config import Settings
 from .db import open_db
 
@@ -119,12 +119,13 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             "SELECT * FROM listings WHERE judged IS NOT NULL AND dropped = 0"
             " ORDER BY first_seen DESC, liked DESC, name LIMIT 300"
         )
+        cards = twins.cards(db, [dict(r) for r in shown])
         return page(
             request,
             "new.html",
             "new",
-            picks=[r for r in shown if (r["liked"] or 0) >= 2],
-            rest=[r for r in shown if (r["liked"] or 0) < 2],
+            picks=[r for r in cards if (r["liked"] or 0) >= 2],
+            rest=[r for r in cards if (r["liked"] or 0) < 2],
             waiting=db.one("SELECT COUNT(*) n FROM listings WHERE judged IS NULL")["n"],
         )
 
@@ -145,6 +146,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             "listing.html",
             "new",
             r=r,
+            shops=twins.cards(db, [dict(r)])[0]["shops"],
             photos=photos,
             facts=facts,
             text=detail.get("text", ""),

@@ -7,7 +7,7 @@ import sqlite3
 from pathlib import Path
 
 from fieldkit import llm_cache, runs, seen
-from fieldkit.db import DB
+from fieldkit.db import DB, add_column
 
 SCHEMA = runs.SCHEMA + seen.SCHEMA + llm_cache.SCHEMA + """
 CREATE TABLE IF NOT EXISTS listings (
@@ -64,7 +64,11 @@ CREATE TABLE IF NOT EXISTS collection (
 
 def migrate(c: sqlite3.Connection) -> None:
     """Columns added after the first release go here, one ``add_column`` each."""
-    del c
+    # The id of the first listing of the statue this one shares with another shop; NULL when
+    # alone. A head has NULL and is named by the others.
+    add_column(c, "listings", "twin_of", "INTEGER")
+    # A hex difference hash of the stored photo; NULL until computed, '' for no usable photo.
+    add_column(c, "listings", "photo_hash", "TEXT")
 
 
 def open_db(path: Path) -> DB:

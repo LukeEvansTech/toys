@@ -15,6 +15,8 @@ class Settings:
     schedule: str
     # Most new listings judged in one sweep; the rest stay new for the next one.
     judge_cap: int
+    # Most "same statue?" questions the model is asked in one sweep or one `twins` run.
+    twin_cap: int
 
     @property
     def img_dir(self) -> Path:
@@ -26,6 +28,7 @@ def load() -> Settings:
         common=Common.load("TOYS"),
         schedule=env_str("TOYS_SCHEDULE", "0 7 * * *"),
         judge_cap=env_int("TOYS_JUDGE_CAP", 80),
+        twin_cap=env_int("TOYS_TWIN_CAP", 40),
     )
     s.img_dir.mkdir(parents=True, exist_ok=True)
     return s
