@@ -33,6 +33,17 @@ CREATE TABLE IF NOT EXISTS listings (
     detail TEXT NOT NULL DEFAULT '',
     UNIQUE (source, key)
 );
+-- Each time two listings were found to be the same statue: which pair, how ('photo' or
+-- 'model') and, for a photo, the fingerprint that matched. listings.twin_of is worked out
+-- from these.
+CREATE TABLE IF NOT EXISTS twin_links (
+    a INTEGER NOT NULL,
+    b INTEGER NOT NULL,
+    how TEXT NOT NULL,
+    photo_hash TEXT NOT NULL DEFAULT '',
+    made TEXT NOT NULL,
+    PRIMARY KEY (a, b)
+);
 -- A piece's photo, kept apart from the collection so reloading the records keeps it.
 CREATE TABLE IF NOT EXISTS piece_photos (
     id TEXT PRIMARY KEY,
@@ -69,8 +80,14 @@ def migrate(c: sqlite3.Connection) -> None:
     add_column(c, "listings", "twin_of", "INTEGER")
     # A hex difference hash of the stored photo; NULL until computed, '' for no usable photo.
     add_column(c, "listings", "photo_hash", "TEXT")
-    # How a member joined its group: 'photo' or 'model'; NULL for a head, or when alone.
-    add_column(c, "listings", "twin_how", "TEXT")
+    # A group made before the links were recorded: each member's pair with its head is kept,
+    # as confirmed.
+    c.execute(
+        "INSERT OR IGNORE INTO twin_links (a, b, how, photo_hash, made)"
+        " SELECT twin_of, id, 'model', '', first_seen FROM listings WHERE twin_of IS NOT NULL"
+        " AND NOT EXISTS (SELECT 1 FROM twin_links t WHERE t.a = listings.id"
+        " OR t.b = listings.id)"
+    )
 
 
 def open_db(path: Path) -> DB:

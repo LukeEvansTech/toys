@@ -94,23 +94,45 @@ def head(r: dict) -> int:
     return r["twin_of"] or r["id"]
 
 
-def link(db: DB, one: dict, other: dict, how: str) -> None:
-    """Put two listings, and every listing sharing a group with either, in one group, whose
-    head is the earliest of the heads. ``how`` ('photo' or 'model') is kept on each listing
-    that joins a group by this link."""
-    heads = {head(one), head(other)}
-    first = min(heads)
-    marks = ",".join("?" * len(heads))
+def regroup(db: DB) -> None:
+    """Work ``twin_of`` out again from the links: each group is the listings joined by them,
+    and its head the earliest id. Run whenever links are added or removed."""
+    parent: dict[int, int] = {}
+
+    def find(x: int) -> int:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for lk in db.all("SELECT a, b FROM twin_links"):
+        parent[find(lk["b"])] = find(lk["a"])
+    members: dict[int, list[int]] = {}
+    for x in list(parent):
+        members.setdefault(find(x), []).append(x)
+    want = {x: min(m) for m in members.values() for x in m if x != min(m)}
+    have = {r["id"]: r["twin_of"] for r in db.all("SELECT id, twin_of FROM listings")}
+    for x, now in have.items():
+        if now != want.get(x):
+            db.run("UPDATE listings SET twin_of = ? WHERE id = ?", want.get(x), x)
+
+
+def link(db: DB, one: dict, other: dict, how: str, photo_hash: str = "") -> None:
+    """Record that two listings are the same statue ('photo', with the fingerprint that
+    matched, or 'model'), and put them, and everything already grouped with either, in one
+    group. A table of links rather than a mark on a listing: when a photo link is later undone,
+    exactly that pair is split and the groups the other links make stay."""
+    first, second = sorted((one["id"], other["id"]))
     db.run(
-        "UPDATE listings SET twin_how = CASE WHEN twin_of IS NULL THEN ? ELSE twin_how END,"
-        " twin_of = ? WHERE id != ?"
-        f" AND (id IN ({marks}) OR twin_of IN ({marks}))",
+        "INSERT OR IGNORE INTO twin_links (a, b, how, photo_hash, made) VALUES (?, ?, ?, ?, ?)",
+        first,
+        second,
         how,
-        first,
-        first,
-        *heads,
-        *heads,
+        photo_hash,
+        runs.now(),
     )
+    regroup(db)
 
 
 def recent(db: DB) -> list[dict]:
@@ -184,18 +206,20 @@ def same_photo(db: DB, r: dict, pool: list[dict]) -> list[dict]:
 
 
 def unlink_placeholders(db: DB) -> int:
-    """Undo the links made on a picture that has since become a placeholder (more listings
-    now show it). A link the model confirmed stays. The listings are not announced again:
-    what was mailed stays mailed, and they simply show as two."""
-    undone = 0
-    for m in db.all(
-        "SELECT id, photo_hash FROM listings WHERE twin_how = 'photo' AND twin_of IS NOT NULL"
-        " AND photo_hash != ''"
-    ):
-        if len(near(db, m["photo_hash"])) > PLACEHOLDER:
-            db.run("UPDATE listings SET twin_of = NULL, twin_how = NULL WHERE id = ?", m["id"])
-            undone += 1
-    return undone
+    """Remove the photo links whose picture has since become a placeholder (more listings now
+    show it), and work the groups out again. A link the model confirmed stays, and so do the
+    others in the same group. Nobody is announced again: what was mailed stays mailed, and
+    the listings simply show as separate cards."""
+    gone = [
+        (lk["a"], lk["b"])
+        for lk in db.all("SELECT a, b, photo_hash FROM twin_links WHERE how = 'photo'")
+        if lk["photo_hash"] and len(near(db, lk["photo_hash"])) > PLACEHOLDER
+    ]
+    for a, b in gone:
+        db.run("DELETE FROM twin_links WHERE a = ? AND b = ?", a, b)
+    if gone:
+        regroup(db)
+    return len(gone)
 
 
 def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
@@ -216,7 +240,7 @@ def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
                 db.one("SELECT id, twin_of FROM listings WHERE id = ?", x["id"]) for x in (r, p)
             )
             if head(mine) != head(theirs):
-                link(db, mine, theirs, "photo")
+                link(db, mine, theirs, "photo", r["photo_hash"])
                 linked += 1
         close = candidates(
             r["name"], [(p["id"], p["name"]) for p in pool if p["source"] != r["source"]]
@@ -250,13 +274,16 @@ def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
 
 def settle(db: DB, picks: list[dict]) -> list[dict]:
     """One pick per statue, in order. A statue already mailed under another listing is not
-    news: its owed picks are marked handled and left out."""
-    out, seen = [], set()
+    news: its owed picks are marked handled and left out. A pick left out because another
+    stands for its statue is named in that one's ``also``, so that both are held or marked
+    together."""
+    out: list[dict] = []
+    stands: dict[int, dict] = {}
     for r in picks:
         key = head(db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"]))
-        if key in seen:
+        if key in stands:
+            stands[key].setdefault("also", []).append((r["source"], r["key"]))
             continue
-        seen.add(key)
         if db.one(
             "SELECT 1 FROM listings WHERE (id = ? OR twin_of = ?) AND mailed IS NOT NULL", key, key
         ):
@@ -267,7 +294,9 @@ def settle(db: DB, picks: list[dict]) -> list[dict]:
                 key,
                 key,
             )
+            stands[key] = {}  # nothing stands: the rest of its picks are handled too
             continue
+        stands[key] = r
         out.append(r)
     return out
 

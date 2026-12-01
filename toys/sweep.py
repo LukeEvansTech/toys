@@ -206,12 +206,10 @@ def fill_detail(db: DB, s: Settings, model: LLM, listing: dict) -> dict:
     return detail
 
 
-def judge_new(
-    db: DB, s: Settings, model: LLM, prof: dict, new: list[collect.Item], pair: bool = True
-) -> dict:
+def judge_new(db: DB, s: Settings, model: LLM, prof: dict, new: list[collect.Item]) -> dict:
     """Sort this sweep's new listings. Returns the listing rows under ``picks`` and ``rest``,
     and under ``held`` the (shop, key) pairs to leave unseen: over a cap, or not answered by
-    the model. With ``pair``, picks that two shops list as the same statue become one."""
+    the model. ``one_per_statue`` then reduces the picks."""
     out: dict = {
         "picks": [],
         "rest": [],
@@ -250,16 +248,22 @@ def judge_new(
         r.update(dropped=0, liked=liked, reason=reason, photo=name)
         out["picks" if liked >= 2 else "rest"].append(r)
     out["picks"].sort(key=lambda r: -r["liked"])
+    return out
+
+
+def one_per_statue(db: DB, s: Settings, model: LLM, out: dict, pair: bool) -> None:
+    """Group the picks, once everything that can change a listing's verdict has run, then
+    keep one pick per statue and cut the mail to its limit. A statue held over keeps every
+    one of its listings unseen, so it is not lost if its representative is dropped later."""
     if pair:  # also with no pick: a new photo can make an old link a placeholder's
         twins.group(db, s, model, out["picks"], s.twin_cap)
         out["picks"] = twins.settle(db, out["picks"])
     # One mail carries only so many. The rest stay new, so the next sweep's mail has them.
     for kind, most in (("picks", MAX_PICKS), ("rest", MAX_REST)):
         for r in out[kind][most:]:
-            out["held"].append((r["source"], r["key"]))
+            out["held"] += [(r["source"], r["key"]), *r.get("also", [])]
             out["over"] += 1
         out[kind] = out[kind][:most]
-    return out
 
 
 def ask(db: DB, s: Settings, model: LLM, prof: dict, r: dict, i: collect.Item):
@@ -599,6 +603,17 @@ def run(
 
 
 def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int:
+    """The steps, in this order; each needs what the one before it settled:
+
+    1. read every shop (a failed read is skipped, not taken as empty);
+    2. store what was read; work out which listings are new;
+    3. fetch the photos and fingerprint them (while judging, and a few old ones per sweep);
+    4. judge the new listings;
+    5. recheck the renamed ones, whose verdicts storing the rename cleared;
+    6. group the picks into statues, then cut the mail to its limit;
+    7. deliver (mail and alert);
+    8. mark seen what was delivered or hidden, and not what is held.
+    """
     run_id = runs.start(db, trigger)
     try:
         c = s.common
@@ -626,10 +641,11 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int
                 new += owed
                 read[got.name] += [i.key for i in owed]
         prof = profile.load(db)
-        sorted_ = judge_new(db, s, model, prof, new, not sample)
+        sorted_ = judge_new(db, s, model, prof, new)
         again = (0, 0)
         if not sample:
             again = recheck(db, s, model, prof, known, s.judge_cap - sorted_["asked"])
+        one_per_statue(db, s, model, sorted_, not sample)
         if sorted_["picks"] or sorted_["rest"]:
             result = deliver(db, s, run_id, sorted_, notify_on)
         elif (sorted_["unanswered"] or again[1]) and not (sorted_["answered"] or again[0]):

@@ -1119,7 +1119,7 @@ def test_a_link_made_on_a_picture_that_became_a_placeholder_is_undone(pairs):
     state["art"] = {"f.png": "k.png"}
     sweep.run(db, s)
     assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1
-    assert db.one("SELECT twin_how FROM listings WHERE twin_of IS NOT NULL")["twin_how"] == "photo"
+    assert db.one("SELECT how FROM twin_links")["how"] == "photo"
     for n in range(3):  # later listings, none of them picks, use the same picture
         state["art"][f"x{n}.png"] = "k.png"
         state["shops"]["FNC"].append((f"x{n}", f"Unrelated {n}", "\u00a35.00"))
@@ -1143,6 +1143,86 @@ def test_a_link_the_model_confirmed_survives_the_picture_becoming_a_placeholder(
         state["shops"]["FNC"].append((f"x{n}", f"Unrelated {n}", "\u00a35.00"))
         state["model"][f"Unrelated {n}"] = (False, 0, "not for him")
     sweep.run(db, s)  # five listings share the picture: only the model can link these two
-    assert db.one("SELECT twin_how FROM listings WHERE twin_of IS NOT NULL")["twin_how"] == "model"
+    assert db.one("SELECT how FROM twin_links")["how"] == "model"
     assert twins.unlink_placeholders(db) == 0  # the pass itself leaves it: no re-linking
     assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1
+
+
+def test_a_mailed_listing_renamed_as_its_twin_appears_is_not_announced_again(pairs):
+    s, db, state = pairs
+    state["art"] = {"f.png": "k.png"}
+    state["shops"]["FNC"].pop()
+    sweep.run(db, s)
+    assert len(state["sent"]) == 1
+    state["shops"]["Kaioland"][-1] = ("k", KAIO + " (restock)", "\u00a3420.00")  # renamed
+    state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
+    sweep.run(db, s)
+    assert len(state["sent"]) == 1
+    page = TestClient(create_app(s, db)).get("/new").text
+    card = next(c for c in page.split('<li class="cell">') if "Singularity" in c)
+    assert "\u00a3420.00" in card and "\u00a3389.00" in card
+    assert len([c for c in page.split('<li class="cell">') if "Singularity" in c]) == 1
+
+
+def test_every_listing_of_a_statue_held_over_the_mail_limit_stays_held(pairs, monkeypatch):
+    s, db, state = pairs
+    monkeypatch.setattr(sweep, "MAX_PICKS", 1)
+    state["art"] = {"f.png": "k.png"}
+    state["shops"]["Kaioland"].append(("s", "Solo piece", "\u00a39.00"))
+    state["model"]["Solo piece"] = (False, 3, "a favourite")
+    sweep.run(db, s)  # one card fits: the solo piece; the statue in two shops waits
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    unseen = {
+        r["key"]
+        for r in db.all(
+            "SELECT key FROM listings l WHERE NOT EXISTS (SELECT 1 FROM seen x"
+            " WHERE x.source = l.source AND x.key = l.key)"
+        )
+    }
+    assert unseen == {"k", "f"}
+    db.run("UPDATE listings SET dropped = 1 WHERE key = 'k'")  # its own page drops it
+    sweep.run(db, s)
+    assert subjects(state)[1:] == ["Toys: 1 for you, 0 other new"]
+    assert "\u00a3389.00" in mailed(db)
+    assert db.one("SELECT mailed FROM listings WHERE key = 'f'")["mailed"]
+
+
+def test_a_photo_merge_is_split_off_alone_when_its_picture_becomes_a_placeholder(shops):
+    s, db, state = shops
+    state["shops"] = {
+        "Kaioland": [("1", "Other thing", "\u00a31")],
+        "FNC": [("2", "Another", "\u00a32")],
+    }
+    sweep.run(db, s)
+    state["art"] = {"c.png": "a.png"}  # A and C show one picture; B shows its own
+    state["shops"]["Kaioland"] += [
+        ("a", "Quux Wibble", "\u00a31"),
+        ("b", "Singularity Link Zelda Alpha", "\u00a32"),
+    ]
+    state["shops"]["FNC"].append(("c", "Singularity Link Zelda Gamma", "\u00a33"))
+    sweep.run(db, s)
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert sorted(r["how"] for r in db.all("SELECT how FROM twin_links")) == ["model", "photo"]
+    group = {r["key"]: r["twin_of"] for r in db.all("SELECT key, twin_of FROM listings")}
+    assert group["a"] is None and group["b"] is not None and group["c"] is not None
+    for n in range(3):  # three more listings use that picture: it is a placeholder
+        state["art"][f"x{n}.png"] = "a.png"
+        state["shops"]["FNC"].append((f"x{n}", f"Unrelated {n}", "\u00a35.00"))
+        state["model"][f"Unrelated {n}"] = (False, 0, "not for him")
+    sweep.run(db, s)
+    ids = {r["key"]: r for r in db.all("SELECT id, key, twin_of FROM listings")}
+    assert ids["a"]["twin_of"] is None and ids["c"]["twin_of"] == ids["b"]["id"]
+    assert [r["how"] for r in db.all("SELECT how FROM twin_links")] == ["model"]
+    assert subjects(state) == ["Toys: 1 for you, 0 other new", "Toys: 0 for you, 3 other new"]
+
+
+def test_a_group_made_before_links_were_recorded_is_kept_as_confirmed(pairs):
+    s, db, _ = pairs
+    sweep.run(db, s)
+    first = db.one("SELECT id FROM listings WHERE key = 'k'")["id"]
+    db.run("UPDATE listings SET twin_of = ? WHERE key = 'f'", first)
+    db.run("DELETE FROM twin_links")
+    db = open_db(s.common.db_path)  # a restart: the migration keeps what was grouped
+    assert [r["how"] for r in db.all("SELECT how FROM twin_links")] == ["model"]
+    assert twins.unlink_placeholders(db) == 0
+    assert db.one("SELECT twin_of FROM listings WHERE key = 'f'")["twin_of"] == first
