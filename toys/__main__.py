@@ -4,6 +4,7 @@ python -m toys serve                         # web UI on :8080 plus the schedule
 python -m toys sweep [--no-notify]           # one sweep now
 python -m toys sweep --sample N              # judge the N newest per shop; no mail, nothing marked
 python -m toys backlog [--cap N] [--no-notify]  # judge what a baseline stored; mail the picks
+python -m toys twins [--cap N]               # link stored picks that are the same statue
 python -m toys load collection|profile FILE  # replace the collection or the likes from JSON
 """
 
@@ -30,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     bl = sub.add_parser("backlog")
     bl.add_argument("--cap", type=int, default=0)
     bl.add_argument("--no-notify", action="store_true")
+    tw = sub.add_parser("twins")
+    tw.add_argument("--cap", type=int, default=0)
     ld = sub.add_parser("load")
     ld.add_argument("kind", choices=["collection", "profile"])
     ld.add_argument("file", type=Path)
@@ -56,6 +59,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "backlog":
         done = sweep.backlog(db, s, a.cap or s.judge_cap, notify_on=not a.no_notify)
+        print(done)
+        return 1 if "failed" in done else 0
+    if a.cmd == "twins":
+        done = sweep.pair_up(db, s, a.cap or s.twin_cap)
         print(done)
         return 1 if "failed" in done else 0
     run_id = sweep.run(db, s, trigger="cli", notify_on=not a.no_notify, sample=a.sample)

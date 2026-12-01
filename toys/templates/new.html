@@ -9,6 +9,9 @@
     <span class="price">{{ r.price or 'No price shown' }}</span>
     {% if r.reason %}<span class="sub why">{{ r.reason }}</span>{% endif %}
   </a>
+  {% if r.shops and r.shops | length > 1 %}
+  <ul class="shops">{% for x in r.shops %}<li><a href="{{ x.url }}" rel="noopener noreferrer"><span class="code">{{ x.source }}</span> <span class="price">{{ x.price or 'No price shown' }}</span></a></li>{% endfor %}</ul>
+  {% endif %}
 </li>
 {%- endmacro %}
 {% block main %}

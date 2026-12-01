@@ -22,7 +22,7 @@ from fieldkit.db import DB
 from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import judge, profile, sources
+from . import judge, profile, sources, twins
 from .config import Settings
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ ENV = Environment(
 )
 MAX_PICKS, MAX_REST = 20, 40
 MAX_DETAIL_TRIES = 3
+HASH_PER_SWEEP = 300
 PAGE_DROP = "hidden: a photo on its page"
 HEARTBEAT = "heartbeat_week"
 LAST_MAIL = "last_mail"
@@ -153,6 +154,7 @@ def photo(db: DB, s: Settings, listing: dict) -> str:
     name = images.download(listing["image"], s.img_dir, referer=listing["url"])
     if name:
         db.run("UPDATE listings SET photo = ? WHERE id = ?", name, listing["id"])
+        twins.fingerprint(db, s, listing | {"photo": name, "photo_hash": None})
     return name
 
 
@@ -207,7 +209,7 @@ def fill_detail(db: DB, s: Settings, model: LLM, listing: dict) -> dict:
 def judge_new(db: DB, s: Settings, model: LLM, prof: dict, new: list[collect.Item]) -> dict:
     """Sort this sweep's new listings. Returns the listing rows under ``picks`` and ``rest``,
     and under ``held`` the (shop, key) pairs to leave unseen: over a cap, or not answered by
-    the model."""
+    the model. ``one_per_statue`` then reduces the picks."""
     out: dict = {
         "picks": [],
         "rest": [],
@@ -246,13 +248,22 @@ def judge_new(db: DB, s: Settings, model: LLM, prof: dict, new: list[collect.Ite
         r.update(dropped=0, liked=liked, reason=reason, photo=name)
         out["picks" if liked >= 2 else "rest"].append(r)
     out["picks"].sort(key=lambda r: -r["liked"])
+    return out
+
+
+def one_per_statue(db: DB, s: Settings, model: LLM, out: dict, pair: bool) -> None:
+    """Group the picks, once everything that can change a listing's verdict has run, then
+    keep one pick per statue and cut the mail to its limit. A statue held over keeps every
+    one of its listings unseen, so it is not lost if its representative is dropped later."""
+    if pair:  # also with no pick: a new photo can make an old link a placeholder's
+        twins.group(db, s, model, out["picks"], s.twin_cap)
+        out["picks"] = twins.settle(db, out["picks"])
     # One mail carries only so many. The rest stay new, so the next sweep's mail has them.
     for kind, most in (("picks", MAX_PICKS), ("rest", MAX_REST)):
         for r in out[kind][most:]:
-            out["held"].append((r["source"], r["key"]))
+            out["held"] += [(r["source"], r["key"]), *r.get("also", [])]
             out["over"] += 1
         out[kind] = out[kind][:most]
-    return out
 
 
 def ask(db: DB, s: Settings, model: LLM, prof: dict, r: dict, i: collect.Item):
@@ -360,7 +371,11 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     web = tpl.render(src=lambda k: f"/img/{k}" if k else "", icon="/design/icons/toys.svg", **ctx)
     text = "\n".join(
         [subject, ""]
-        + [f"{r['name']}  {r['price']}  {c.link('/listing/' + str(r['id']))}" for r in picks + rest]
+        + [
+            f"{r['name']}  {m['price']}  {c.link('/listing/' + str(m['id']))}"
+            for r in picks + rest
+            for m in r.get("shops", [r])
+        ]
         + [""]
         + notes
         + cover
@@ -373,7 +388,8 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
     c = s.common
     # A listing's own page may have dropped it while this sweep was judging.
     gone = {r["id"] for r in db.all("SELECT id FROM listings WHERE dropped = 1")}
-    picks = [r for r in sorted_["picks"] if r["id"] not in gone]
+    # A dropped listing is not left to stand for its statue: cards picks another member.
+    picks = twins.cards(db, sorted_["picks"])
     rest = [r for r in sorted_["rest"] if r["id"] not in gone]
     if not picks and not rest:
         return "nothing new"
@@ -388,7 +404,8 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
         subject,
         f"{len(picks)} for you, {len(rest)} other new",
     )
-    saved = {"subject": subject, "html": web, "ids": [r["id"] for r in picks + rest]}
+    owned = [m["id"] for r in picks for m in r["shops"]] + [r["id"] for r in rest]
+    saved = {"subject": subject, "html": web, "ids": owned}
     db.put(LAST_MAIL, saved | {"at": runs.now(), "sent": False})
     if not send or not c.mail_on:
         return "off"
@@ -406,8 +423,8 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
     if result == "sent":
         db.put(LAST_MAIL, saved | {"at": runs.now(), "sent": True})
         stamp = runs.now()
-        for r in picks + rest:
-            db.run("UPDATE listings SET mailed = ? WHERE id = ?", stamp, r["id"])
+        for listing_id in owned:
+            db.run("UPDATE listings SET mailed = ? WHERE id = ?", stamp, listing_id)
         if picks:
             path = c.link(f"/listing/{picks[0]['id']}")
             first, more = picks[0], len(picks) - 1
@@ -521,12 +538,18 @@ def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
                 "hidden by a keyword",
                 r["id"],
             )
+    # Grouped before anything is mailed: a statue two shops list is one card, and the photo
+    # check costs nothing.
+    twins.group(db, s, model, [dict(r) for r in db.all(OWED, -1)], s.twin_cap)
     note = "These were in the shops before the watch began."
     mails = []
     while True:
-        picks = [dict(r) for r in db.all(OWED, MAX_PICKS)]
-        if not picks:
+        owed = [dict(r) for r in db.all(OWED, MAX_PICKS)]
+        if not owed:
             break
+        picks = twins.settle(db, owed)
+        if not picks:  # every one was a statue already mailed: handled, so no longer owed
+            continue
         sorted_ = {"picks": picks, "rest": [], "unanswered": 0, "over": 0, "notes": [note]}
         mails.append(deliver(db, s, 0, sorted_, notify_on))
         if mails[-1] != "sent":
@@ -536,6 +559,26 @@ def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
         out += "; failed: nothing was judged"
     log.info("%s, model calls %s", out, model.usage.calls)
     return out
+
+
+def pair_up(db: DB, s: Settings, cap: int) -> str:
+    """Link the stored picks that two shops list as the same statue, up to ``cap`` model
+    calls. Picks of a statue already mailed are marked handled. Returns a summary."""
+    with runs.only(db) as mine:
+        if not mine:
+            return "twins: failed: a sweep is running"
+        c = s.common
+        model = LLM(c.llm_url, c.llm_key, c.llm_model)
+        BUSY.set()
+        try:
+            twins.backfill(db, s, 1_000_000)
+            linked = twins.group(db, s, model, twins.recent(db), cap)
+            twins.settle(db, [dict(r) for r in db.all(OWED, -1)])
+        finally:
+            BUSY.clear()
+        out = f"twins: {linked} linked" + ("" if model.on else " (the model is off: photos only)")
+        log.info("%s, model calls %s", out, model.usage.calls)
+        return out
 
 
 def run(
@@ -560,9 +603,21 @@ def run(
 
 
 def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int:
+    """The steps, in this order; each needs what the one before it settled:
+
+    1. read every shop (a failed read is skipped, not taken as empty);
+    2. store what was read; work out which listings are new;
+    3. fetch the photos and fingerprint them (while judging, and a few old ones per sweep);
+    4. judge the new listings;
+    5. recheck the renamed ones, whose verdicts storing the rename cleared;
+    6. group the picks into statues, then cut the mail to its limit;
+    7. deliver (mail and alert);
+    8. mark seen what was delivered or hidden, and not what is held.
+    """
     run_id = runs.start(db, trigger)
     try:
         c = s.common
+        twins.backfill(db, s, HASH_PER_SWEEP)  # old rows, a few per sweep
         model = LLM(c.llm_url, c.llm_key, c.llm_model)
         new: list[collect.Item] = []
         known: list[collect.Item] = []
@@ -590,6 +645,7 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int
         again = (0, 0)
         if not sample:
             again = recheck(db, s, model, prof, known, s.judge_cap - sorted_["asked"])
+        one_per_statue(db, s, model, sorted_, not sample)
         if sorted_["picks"] or sorted_["rest"]:
             result = deliver(db, s, run_id, sorted_, notify_on)
         elif (sorted_["unanswered"] or again[1]) and not (sorted_["answered"] or again[0]):

@@ -8,6 +8,10 @@ My statue and garage-kit collection, and a daily watch for new listings I might 
 - **New**: listings the shops added, judged against my likes by a model. A daily email carries
   the picks with photos and a coverage line per shop; a day with nothing to show is silent, and
   a Monday with nothing says the watch still runs.
+- **One card per statue**: when two shops list the same statue, even under different names, it
+  is shown and mailed once, with every shop's price and link. The same photo in two shops is
+  enough; otherwise a similar name and the model, looking at both photos, decide. If it
+  cannot say, both are shown. `python -m toys twins` links the picks already stored.
 - **A page per listing**: the shop's photos (up to 12, at up to 1600 pixels), with the scale,
   size, deposit and release date its description states.
 - **Likes**: the characters I collect per franchise and the ones I never want, edited in the app.
@@ -28,6 +32,7 @@ python -m toys load profile profile.json
 python -m toys sweep --sample 4    # judge the 4 newest per shop: no mail, nothing marked seen
 python -m toys sweep               # the first one is the baseline: stored, none of it announced
 python -m toys backlog --cap 400   # judge what the baseline stored; mail only the picks
+python -m toys twins --cap 40     # link stored picks that two shops list as one statue
 python -m toys serve
 ```
 

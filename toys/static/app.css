@@ -120,12 +120,14 @@ textarea.input {
   border: var(--rule-hair) solid var(--color-rule);
   border-radius: var(--radius-card);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .cell-link {
   display: grid;
   gap: var(--space-2xs);
-  height: 100%;
+  flex: 1;
   padding: var(--space-sm);
   align-content: start;
   text-decoration: none;
@@ -293,4 +295,20 @@ textarea.input {
 .shop-text {
   max-width: 65ch;
   white-space: pre-line;
+}
+
+.shops {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm) var(--space-sm);
+  list-style: none;
+  font-size: var(--text-xs);
+}
+
+.shops a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  text-decoration: none;
 }

@@ -34,3 +34,21 @@ holds what the code does not say.
   (`python -m toys load`, or the Log page). Tests use made-up records only.
 - **Shop text is data.** Descriptions are stored as plain text and prompts say to ignore
   instructions in them; a model answer is used only when it has the asked-for shape.
+- **One statue, many shops.** `toys/twins.py` groups listings from different shops through
+  `listings.twin_of` (the first listing's ID; NULL on the first). A photo fingerprint
+  (`photo_hash`, a difference hash, at most `MAX_BITS` apart; one shared by more than four
+  listings of any kind, picks or not, is a placeholder and links nothing) links with no
+  question; otherwise a name match plus the model's yes on both
+  photos. No photo, no model or no answer means not the same: both are shown. A group shows
+  only its judged, undropped members, and a listing joining a statue already mailed is marked
+  handled, not mailed. Picks are compared for `RECENT_DAYS` after they were first seen, whether
+  or not the shop's latest read still shows them. The sweep and the backlog group before they
+  mail. `TOYS_TWIN_CAP` bounds the questions, counting every call tried (a timeout too); it and
+  three failed calls in a row end the new questions for the pass, and photo matches and stored
+  answers still apply. `twin_links` records each link (the pair, 'photo' or 'model', and the fingerprint of a
+  photo link) and `twin_of` is worked out from it (`regroup`): a photo link is undone when its
+  picture later turns out to be a placeholder, a model link and the rest of its group are not.
+  A group made before the table existed is kept as confirmed. The sweep groups after the
+  rechecks (see the steps at the top of `_run`), and a statue held over the mail limit keeps
+  every listing unseen. A card is stood for
+  by its earliest judged, undropped member.
