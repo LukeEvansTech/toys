@@ -82,9 +82,11 @@ def lines(text: str) -> list[str]:
 
 
 def has(word: str, text: str) -> bool:
-    """True if word (3+ characters) appears in text as a whole word."""
+    """True if word (3+ characters) appears in text as a whole word, or with a plural s."""
     w = word.lower()
-    return len(w) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", text) is not None
+    return (
+        len(w) >= 3 and re.search(rf"(?<![a-z0-9]){re.escape(w)}s?(?![a-z0-9])", text) is not None
+    )
 
 
 def score(name: str, tags: list[str], url: str, prof: dict) -> tuple[int, list[str]]:

@@ -219,7 +219,8 @@ def judge_new(db: DB, s: Settings, model: LLM, prof: dict, new: list[collect.Ite
         "over": 0,
     }
     out.update(answered=0, asked=0)
-    for i in new:
+    # What matches his likes is asked about first, so the cap holds over the rest instead.
+    for i in sorted(new, key=lambda i: -profile.score(i.name, i.tags, i.url, prof)[0]):
         r = row(db, i)
         if r["dropped"]:  # held over from an earlier sweep and dropped since, by its own page
             out["hidden"] += 1

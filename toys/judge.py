@@ -13,6 +13,9 @@ from fieldkit import llm_cache
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 
+# Room for a model that thinks before it answers: at 300 a busy photo got an empty answer.
+ANSWER = 1500
+
 JUDGE = """You are filtering one new statue or garage-kit listing for a collector.
 
 His taste, as JSON (franchises and studios with how many he owns, liked characters per
@@ -32,6 +35,8 @@ Decide:
 - like: 0 = not for him; 1 = a franchise he collects but not a character he collects;
   2 = a character or subject he collects; 3 = a character he collects from a studio he buys
   from, or closely related to pieces he owns. A franchise he does not collect is 0.
+  Where a franchise he collects has no character list, any of its characters is one he
+  collects (2 or more).
 - reason: under 12 words, naming the character or subject and why it does or does not fit.
   Write it as a note to him: no "he", "his" or "the collector".
 
@@ -125,7 +130,7 @@ def listing(
 def _ask(db: DB, model: LLM, prompt: str, photos: list | None) -> tuple[bool, int, str] | None:
     # JSON that is not a verdict is not kept, so the question is asked again.
     return verdict(
-        llm_cache.ask(db, model, prompt, photos, 300, ok=lambda a: verdict(a) is not None)
+        llm_cache.ask(db, model, prompt, photos, ANSWER, ok=lambda a: verdict(a) is not None)
     )
 
 
@@ -136,7 +141,7 @@ def gallery(db: DB, model: LLM, name: str, photos: list[bytes]) -> bool | None:
         return None
     prompt = GALLERY.format(name=json.dumps(name, ensure_ascii=False))
     answer = llm_cache.ask(
-        db, model, prompt, list(photos), 300, ok=lambda a: isinstance(a.get("drop"), bool)
+        db, model, prompt, list(photos), ANSWER, ok=lambda a: isinstance(a.get("drop"), bool)
     )
     return None if answer is None else not answer["drop"]
 
