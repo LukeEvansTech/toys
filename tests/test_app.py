@@ -1226,3 +1226,26 @@ def test_a_group_made_before_links_were_recorded_is_kept_as_confirmed(pairs):
     assert [r["how"] for r in db.all("SELECT how FROM twin_links")] == ["model"]
     assert twins.unlink_placeholders(db) == 0
     assert db.one("SELECT twin_of FROM listings WHERE key = 'f'")["twin_of"] == first
+
+
+def test_a_plural_of_a_liked_name_still_matches():
+    assert profile.has("Dragon", "two dragons and a base")
+    assert not profile.has("Dragon", "dragonfly")
+
+
+def test_what_matches_the_likes_is_judged_before_the_cap_holds_the_rest(env, monkeypatch):
+    monkeypatch.setenv("TOYS_JUDGE_CAP", "1")
+    s, db, state = env
+    s = config.load()
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "3", item("4", "Monsters Dragons")]
+    sweep.run(db, s)
+    assert state["asked"] == ["Monsters Dragons"]
+
+
+def test_the_model_is_given_room_to_answer(monkeypatch):
+    room = []
+    monkeypatch.setattr(judge.llm_cache, "ask", lambda *a, **k: room.append(a[4]))
+    judge.listing(None, None, PROFILE, "Item", "Shop", [], None)
+    judge.gallery(None, LLM("https://llm.example.test", "k", "m"), "Item", [b"x"])
+    assert room == [1500, 1500]
