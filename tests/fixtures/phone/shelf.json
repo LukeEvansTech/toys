@@ -1,0 +1,54 @@
+{
+  "loaded": true,
+  "pieces": 3,
+  "paid": "£465.50",
+  "paid_note": "1 with no price on record",
+  "filters": {
+    "show": [
+      {
+        "value": "",
+        "word": "Everything"
+      },
+      {
+        "value": "open",
+        "word": "On order"
+      },
+      {
+        "value": "have",
+        "word": "On the shelf"
+      },
+      {
+        "value": "closed",
+        "word": "Cancelled or refunded"
+      }
+    ],
+    "franchise": [
+      {
+        "value": "",
+        "word": "All"
+      },
+      {
+        "value": "-",
+        "word": "Not set"
+      },
+      {
+        "value": "Sky Pirates",
+        "word": "Sky Pirates"
+      }
+    ],
+    "vendor": [
+      {
+        "value": "",
+        "word": "All"
+      },
+      {
+        "value": "Example Collectibles",
+        "word": "Example Collectibles"
+      },
+      {
+        "value": "Sample Figures",
+        "word": "Sample Figures"
+      }
+    ]
+  }
+}

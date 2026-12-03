@@ -6,21 +6,13 @@
 <div class="cols">
 {% if i.photo %}<ul class="grid grid-big"><li class="cell"><a class="cell-link" href="/img/{{ i.photo }}"><span class="ph tall"><img src="/img/{{ i.photo }}" alt="{{ i.item }}"></span></a></li></ul>{% endif %}
 <section class="panel pad"><dl class="facts">
-  <dt>Record</dt><dd class="num">{{ i.id }}</dd>
   <dt>State</dt><dd>{% if i.group == 'open' %}<span class="badge warn">{{ i.state }}</span>{% else %}{{ i.state }}{% endif %}</dd>
-  <dt>Maker</dt><dd>{{ i.maker or 'Not set' }}</dd>
-  <dt>Franchise</dt><dd>{{ i.franchise or 'Not set' }}</dd>
-  <dt>Seller</dt><dd>{{ i.vendor or 'Not known' }}</dd>
-  <dt>Order</dt><dd class="num">{{ i.order_ref or 'No reference' }}</dd>
-  <dt>Bought</dt><dd class="num">{{ i.bought or 'No date' }}</dd>
-  <dt>Paid</dt><dd class="num">{{ i.gbp_paid | gbp }}{% if i.amount and i.currency and i.currency != 'GBP' %} <span class="small">({{ '%.2f' % i.amount }} {{ i.currency }})</span>{% endif %}</dd>
-  <dt>Seller says</dt><dd>{{ i.seller_status or 'Nothing on record' }}</dd>
-  <dt>Kind</dt><dd>{{ i.kind or 'Not set' }}</dd>
-</dl></section>
+  {% for label, value, number in facts %}<dt>{{ label }}</dt><dd{% if number %} class="num"{% endif %}>{{ value }}</dd>
+  {% endfor %}</dl></section>
 </div>
 <div class="page-head"><h2>Deliveries</h2><span class="small num">{{ i.parcels | length }}</span></div>
 {% if i.parcels %}
-<section class="panel"><ul class="plain">{% for p in i.parcels %}<li><span>{{ p.name }} · {{ p.carrier }} · {{ 'delivered' if p.delivered else 'not delivered' }}{% if p.last %} · <span class="num">{{ p.last }}</span>{% endif %}</span></li>{% endfor %}</ul></section>
+<section class="panel"><ul class="plain">{% for p in i.parcels %}<li><span>{{ p | parcel_line }}</span></li>{% endfor %}</ul></section>
 {% else %}
 <p class="muted">No delivery on record for this piece.</p>
 {% endif %}

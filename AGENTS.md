@@ -5,7 +5,10 @@ holds what the code does not say.
 
 - Pipeline: `toys/sweep.py` `run()` (sources, store, new since last time, rules, model, mail and
   alert, then mark seen). Rules: `profile.py`. Model prompts and verdict parsing: `judge.py`.
-  The collection: `collection.py`. Sources: `sources.py`. Pages: `web.py` and `templates/`. The scheduler, storage
+  The collection: `collection.py`. Sources: `sources.py`. Pages: `web.py` and `templates/`.
+  The phone's JSON under `/api/v1`: `phone.py`. What a page shows and its words live once in
+  `views.py`, read by the pages and the JSON alike; `tests/fixtures/phone/` holds the recorded
+  answers the iPhone app decodes. The scheduler, storage
   helpers, collectors, mail and metrics come from `fieldkit`; change them there, not here.
 - Deployed on the talos-cluster (`kubernetes/apps/custom/toys`), which alerts on
   `toys_last_success_timestamp_seconds` from `GET /metrics`. The cluster runs the image of the

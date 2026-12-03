@@ -1,0 +1,207 @@
+"""The phone's JSON under /api/v1: what the pages show, from the same reads and words
+(``views``), and the pages' writes. Sign-in is the gateway's, as for the pages. Photos are the
+pages' own ``/img/<name>``, sent as paths on this server."""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fieldkit import api, runs, scheduler
+from fieldkit.db import DB
+from pydantic import BaseModel
+
+from . import collection, profile, views
+from .config import Settings
+
+
+class Characters(BaseModel):
+    name: str
+    text: str
+
+
+class LikesForm(BaseModel):
+    seen: str
+    characters: list[Characters]
+    never: str
+    notes: str
+
+
+def photo(name: str) -> str | None:
+    return f"/img/{name}" if name else None
+
+
+def shop(r: dict) -> dict[str, Any]:
+    return {
+        "source": r["source"],
+        "url": views.web_link(r["url"]),
+        "price": views.price(r["price"]),
+    }
+
+
+def card(r: dict) -> dict[str, Any]:
+    shops = r.get("shops") or [r]
+    return {
+        "id": r["id"],
+        "name": r["name"],
+        "source": r["source"],
+        "price": views.price(r["price"]),
+        "reason": r["reason"],
+        "first_seen": api.iso(r["first_seen"]),
+        "photo": photo(r["photo"]),
+        "shops": [shop(x) for x in shops],
+        "shops_word": f"{len(shops)} shops" if len(shops) > 1 else "",
+    }
+
+
+def piece(i: dict) -> dict[str, Any]:
+    return {
+        "id": i["id"],
+        "item": i["item"],
+        "line": views.maker_line(i),
+        "seller": views.seller(i),
+        "bought": views.bought(i),
+        "paid": views.gbp(i["gbp_paid"]),
+        "state": i["state"],
+        "tone": "warn" if i["group"] == "open" else "neutral",
+        "photo": photo(i["photo"]),
+    }
+
+
+def window(rows: list[dict], page: int, shape: Callable[[dict], dict]) -> dict[str, Any]:
+    """One page of a list the pages show whole."""
+    start = (page - 1) * api.PER_PAGE
+    chunk = [shape(r) for r in rows[start : start + api.PER_PAGE]]
+    return api.paged(chunk, page, len(rows), api.PER_PAGE)
+
+
+def likes(db: DB) -> dict[str, Any]:
+    prof = profile.load(db)
+    owned = collection.owned_counts(db)
+    names = list(dict.fromkeys(list(prof["franchises"]) + list(prof["characters"])))
+    return {
+        "version": profile.current(db),
+        "franchises": [
+            {
+                "name": n,
+                "owned": owned.get(n, 0),
+                "characters": prof["characters"].get(n, []),
+                "text": ", ".join(prof["characters"].get(n, [])),
+            }
+            for n in names
+        ],
+        "never": prof["never"],
+        "never_text": ", ".join(prof["never"]),
+        "notes": prof["notes"],
+        "notes_text": "\n".join(prof["notes"]),
+    }
+
+
+def mount(  # pylint: disable=too-many-locals
+    app: FastAPI, db: DB, s: Settings, start_sweep: Callable[[], None], delivered: str
+) -> None:
+    api.mount(
+        app,
+        name="toys",
+        version=s.common.version,
+        db=db,
+        next_run=lambda: scheduler.next_time(s.schedule, s.common.timezone),
+        delivered=delivered,
+    )
+
+    @app.get("/api/v1/new")
+    def new_parts() -> dict[str, Any]:
+        cards = views.new_cards(db)
+        return {
+            "groups": [
+                {"key": k, "word": w, "count": len(cards[k])} for k, w in views.NEW_GROUPS.items()
+            ],
+            "waiting": views.waiting(db),
+        }
+
+    @app.get("/api/v1/new/{group}")
+    def new_cards(request: Request, group: str) -> dict[str, Any]:
+        page = api.page_number(request)
+        if group not in views.NEW_GROUPS:
+            raise api.Problem(404, "New has no part by that name.")
+        return window(views.new_cards(db)[group], page, card)
+
+    @app.get("/api/v1/listings/{listing_id}")
+    def one_listing(listing_id: int) -> dict[str, Any]:
+        shown = views.listing(db, s, listing_id)
+        if shown is None:
+            raise api.Problem(404, "No listing by that id, or it is no longer shown.")
+        r = dict(shown["r"])
+        group = "picks" if (r["liked"] or 0) >= 2 else "other"
+        return card(r | {"shops": shown["shops"]}) | {
+            "url": views.web_link(r["url"]),
+            "verdict": views.NEW_GROUPS[group],
+            "facts": [{"label": k, "value": v} for k, v in shown["facts"]],
+            "photos": [photo(p) for p in shown["photos"]],
+            "photos_note": "" if shown["photos"] else views.NO_PHOTOS,
+            "text": [line for line in shown["text"].splitlines() if line.strip()],
+            "tags": shown["tags"],
+        }
+
+    @app.get("/api/v1/shelf")
+    def shelf(show: str = "", franchise: str = "", vendor: str = "", q: str = "") -> dict:
+        items = collection.find(db, show, franchise, vendor, q.strip())
+        total, note = views.paid(items)
+        return {
+            "loaded": db.one("SELECT 1 FROM collection LIMIT 1") is not None,
+            "pieces": len(items),
+            "paid": total,
+            "paid_note": note,
+            "filters": {
+                k: [{"value": v, "word": w} for v, w in choices]
+                for k, choices in views.shelf_filters(db).items()
+            },
+        }
+
+    @app.get("/api/v1/collection")
+    def pieces(
+        request: Request, show: str = "", franchise: str = "", vendor: str = "", q: str = ""
+    ) -> dict[str, Any]:
+        page = api.page_number(request)
+        return window(collection.find(db, show, franchise, vendor, q.strip()), page, piece)
+
+    @app.get("/api/v1/collection/{piece_id}")
+    def one_piece(piece_id: str) -> dict[str, Any]:
+        found = [i for i in collection.find(db) if i["id"] == piece_id]
+        if not found:
+            raise api.Problem(404, "No piece by that record id.")
+        i = found[0]
+        return piece(i) | {
+            "facts": [{"label": k, "value": v} for k, v, _ in views.piece_facts(i)],
+            "parcels": [views.parcel_line(p) for p in i["parcels"]],
+            "notes": i["notes"],
+        }
+
+    @app.get("/api/v1/likes")
+    def read_likes() -> dict[str, Any]:
+        return likes(db)
+
+    @app.put("/api/v1/likes")
+    def save_likes(form: LikesForm) -> dict[str, Any]:
+        try:
+            profile.edit(
+                db,
+                form.seen,
+                {c.name: c.text for c in form.characters},
+                form.never,
+                form.notes,
+            )
+        except profile.Stale as e:
+            api.check_seen(form.seen, e.current)
+        except ValueError as e:
+            raise api.Problem(422, str(e)) from e
+        return likes(db)
+
+    @app.post("/api/v1/sweep")
+    def sweep_now() -> JSONResponse:
+        # The lock decides; this only spares a second request a thread that would find it held.
+        if runs.busy(db):
+            raise api.Problem(422, "A sweep is already running.")
+        start_sweep()
+        return JSONResponse({"started": True}, status_code=202)

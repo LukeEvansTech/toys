@@ -6,6 +6,8 @@ the repository). Rules are pure: a listing and a profile in, a verdict out.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 
 from fieldkit.db import DB
@@ -74,6 +76,54 @@ def load(db: DB) -> dict:
 
 def save(db: DB, prof: dict) -> None:
     db.put(KEY, clean(prof))
+
+
+def version(raw: object) -> str:
+    """What a page or the phone sends back as ``seen`` with an edit."""
+    return hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def current(db: DB) -> str:
+    return version(db.get(KEY, {}))
+
+
+class Stale(Exception):
+    """The likes changed since the form was loaded; ``current`` is their version now."""
+
+    def __init__(self, now: str) -> None:
+        super().__init__("stale")
+        self.current = now
+
+
+def edit(db: DB, seen: str, characters: dict[str, str], never: str, notes: str) -> str:
+    """Save the likes form: characters per franchise and the never list (one per line or comma
+    separated), notes one per line. Parts the form does not carry are kept; a franchise new to
+    the likes is added with none owned. Refused with ``Stale`` unless the stored likes are still
+    the ``seen`` version, checked and written in one transaction. Returns the new version."""
+    names = {name.strip(): text for name, text in characters.items()}
+    if "" in names:
+        raise ValueError("A franchise needs a name.")
+    with db.tx() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT value FROM kv WHERE key = ?", (KEY,)).fetchone()
+        raw = json.loads(row["value"]) if row else {}
+        if seen != version(raw):
+            raise Stale(version(raw))
+        prof = clean(raw)
+        known = set(prof["franchises"]) | set(prof["characters"])
+        prof["never"] = lines(never)
+        prof["notes"] = [x.strip() for x in notes.splitlines() if x.strip()]
+        prof["characters"] = {name: lines(text) for name, text in names.items()}
+        for name in prof["characters"]:
+            if name not in known:
+                prof["franchises"].setdefault(name, 0)
+        new = clean(prof)
+        c.execute(
+            "INSERT INTO kv (key, value) VALUES (?, ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (KEY, json.dumps(new)),
+        )
+    return version(new)
 
 
 def lines(text: str) -> list[str]:

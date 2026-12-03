@@ -1,0 +1,34 @@
+{
+  "name": "toys",
+  "version": "0.0.0-dev",
+  "api": 1,
+  "running": false,
+  "last_run": {
+    "id": 1,
+    "trigger": "schedule",
+    "started_at": "2026-01-02T07:00:00Z",
+    "finished_at": "2026-01-02T07:03:10Z",
+    "status": "success",
+    "listings": 40,
+    "alerts": "sent",
+    "error": null,
+    "sources": [
+      {
+        "name": "Example Collectibles",
+        "count": 24,
+        "error": null,
+        "seconds": 3.5,
+        "partial": false
+      },
+      {
+        "name": "Sample Figures",
+        "count": 16,
+        "error": null,
+        "seconds": 2.25,
+        "partial": false
+      }
+    ]
+  },
+  "last_success_at": "2026-01-02T07:03:10Z",
+  "next_run_at": "2026-01-03T07:00:00Z"
+}

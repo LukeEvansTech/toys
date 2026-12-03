@@ -1,0 +1,42 @@
+{
+  "id": 1,
+  "name": "Captain Wren on deck",
+  "source": "Example Collectibles",
+  "price": "£299.00",
+  "reason": "Captain Wren on deck matches a character you collect",
+  "first_seen": "2026-01-02T07:01:00Z",
+  "photo": "/img/p1.jpg",
+  "shops": [
+    {
+      "source": "Example Collectibles",
+      "url": "https://shop.example/1",
+      "price": "£299.00"
+    },
+    {
+      "source": "Sample Figures",
+      "url": "https://shop.example/2",
+      "price": "No price shown"
+    }
+  ],
+  "shops_word": "2 shops",
+  "url": "https://shop.example/1",
+  "verdict": "For you",
+  "facts": [
+    {
+      "label": "Scale",
+      "value": "1/6"
+    },
+    {
+      "label": "Edition",
+      "value": "300"
+    },
+    {
+      "label": "Material",
+      "value": "Resin"
+    }
+  ],
+  "photos": ["/img/d1a.jpg", "/img/d1b.jpg"],
+  "photos_note": "",
+  "text": ["A resin statue.", "Limited to 300 pieces."],
+  "tags": ["Statue", "Pre-order"]
+}

@@ -1,0 +1,21 @@
+{
+  "version": "5d08ab299ebaff51",
+  "franchises": [
+    {
+      "name": "Sky Pirates",
+      "owned": 2,
+      "characters": ["Captain Wren", "Gull"],
+      "text": "Captain Wren, Gull"
+    },
+    {
+      "name": "Moon Knights",
+      "owned": 0,
+      "characters": [],
+      "text": ""
+    }
+  ],
+  "never": ["Grim Baron"],
+  "never_text": "Grim Baron",
+  "notes": ["Big bases are fine.", "No busts."],
+  "notes_text": "Big bases are fine.\nNo busts."
+}

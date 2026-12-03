@@ -13,9 +13,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fieldkit import design, images, metrics, runs, scheduler
 from fieldkit.db import DB
-from fieldkit.llm import LLM
 
-from . import collection, profile, sweep, twins
+from . import collection, phone, profile, sweep, views
 from .config import Settings
 from .db import open_db
 
@@ -23,16 +22,6 @@ HERE = Path(__file__).parent
 MAX_UPLOAD = 5_000_000
 PHOTO_UPLOAD = 25_000_000
 PHOTOS = threading.Lock()
-FACT_LABELS = {
-    "scale": "Scale",
-    "size": "Size",
-    "edition": "Edition",
-    "material": "Material",
-    "studio": "Studio",
-    "deposit": "Deposit",
-    "balance": "Balance",
-    "release": "Release",
-}
 
 
 def ago(stamp: str | None) -> str:
@@ -48,18 +37,21 @@ def ago(stamp: str | None) -> str:
     return f"{mins // 1440} days ago"
 
 
-def gbp(value: float | None) -> str:
-    if value is None:
-        return "–"
-    return f"£{value:,.0f}" if value == int(value) else f"£{value:,.2f}"
-
-
 def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = opened or open_db(s.common.db_path)
     app = FastAPI(title="toys", docs_url=None, redoc_url=None)
     design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
-    tpl.env.filters.update(ago=ago, gbp=gbp)
+    tpl.env.filters.update(
+        ago=ago,
+        gbp=views.gbp,
+        price=views.price,
+        maker_line=views.maker_line,
+        seller=views.seller,
+        bought=views.bought,
+        parcel_line=views.parcel_line,
+    )
+    tpl.env.globals.update(NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS)
 
     def page(request: Request, name: str, nav: str, **ctx):
         base = {
@@ -73,20 +65,19 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
 
     @app.get("/", response_class=HTMLResponse)
     def shelf(request: Request, show: str = "", franchise: str = "", vendor: str = "", q: str = ""):
-        everything = collection.find(db)
         items = collection.find(db, show, franchise, vendor, q.strip())
+        choices = views.shelf_filters(db)
+        total, note = views.paid(items)
         return page(
             request,
             "shelf.html",
             "shelf",
             items=items,
-            total=sum(i["gbp_paid"] or 0 for i in items),
-            unpriced=sum(1 for i in items if i["gbp_paid"] is None),
+            total=total,
+            note=note,
             f={"show": show, "franchise": franchise, "vendor": vendor, "q": q},
-            groups=collection.GROUPS,
-            franchises=sorted({i["franchise"] for i in everything if i["franchise"]}),
-            vendors=sorted({i["vendor"] for i in everything if i["vendor"]}),
-            empty=not everything,
+            choices=choices,
+            empty=db.one("SELECT 1 FROM collection LIMIT 1") is None,
         )
 
     @app.get("/orders", response_class=HTMLResponse)
@@ -101,7 +92,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             "orders",
             by_state=by_state,
             count=len(items),
-            total=sum(i["gbp_paid"] or 0 for i in items),
+            total=views.paid(items)[0],
         )
 
     @app.get("/item/{item_id}", response_class=HTMLResponse)
@@ -109,73 +100,66 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         found = [i for i in collection.find(db) if i["id"] == item_id]
         if not found:
             raise HTTPException(404)
-        return page(request, "item.html", "shelf", i=found[0])
+        return page(request, "item.html", "shelf", i=found[0], facts=views.piece_facts(found[0]))
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request):
-        shown = db.all(
-            "SELECT * FROM listings WHERE judged IS NOT NULL AND dropped = 0"
-            " ORDER BY first_seen DESC, liked DESC, name LIMIT 300"
-        )
-        cards = twins.cards(db, [dict(r) for r in shown])
+        cards = views.new_cards(db)
         return page(
             request,
             "new.html",
             "new",
-            picks=[r for r in cards if (r["liked"] or 0) >= 2],
-            rest=[r for r in cards if (r["liked"] or 0) < 2],
-            waiting=db.one("SELECT COUNT(*) n FROM listings WHERE judged IS NULL")["n"],
+            picks=cards["picks"],
+            rest=cards["other"],
+            waiting=views.waiting(db),
         )
 
     @app.get("/listing/{listing_id}", response_class=HTMLResponse)
     def listing(request: Request, listing_id: int):
-        r = db.one("SELECT * FROM listings WHERE id = ?", listing_id)
-        # An unjudged or dropped listing has no page: its photos have not been cleared.
-        if r is None or r["judged"] is None or r["dropped"]:
+        shown = views.listing(db, s, listing_id)
+        if shown is None:
             raise HTTPException(404)
-        c = s.common
-        detail = sweep.fill_detail(db, s, LLM(c.llm_url, c.llm_key, c.llm_model), dict(r))
-        if detail.get("dropped"):  # a photo on its own page was not clear
-            raise HTTPException(404)
-        photos = detail.get("photos") or ([r["photo"]] if r["photo"] else [])
-        facts = [(FACT_LABELS[k], v) for k, v in (detail.get("facts") or {}).items()]
-        return page(
-            request,
-            "listing.html",
-            "new",
-            r=r,
-            shops=twins.cards(db, [dict(r)])[0]["shops"],
-            photos=photos,
-            facts=facts,
-            text=detail.get("text", ""),
-            tags=json.loads(r["tags"]),
-        )
+        return page(request, "listing.html", "new", **shown)
 
     @app.get("/profile", response_class=HTMLResponse)
-    def profile_page(request: Request, saved: str = ""):
+    def profile_page(request: Request, saved: str = "", stale: str = ""):
         prof = profile.load(db)
         owned = collection.owned_counts(db)
         names = list(dict.fromkeys(list(prof["franchises"]) + list(prof["characters"])))
         return page(
-            request, "profile.html", "profile", p=prof, owned=owned, names=names, saved=saved
+            request,
+            "profile.html",
+            "profile",
+            p=prof,
+            owned=owned,
+            names=names,
+            saved=saved,
+            stale=stale,
+            seen=profile.current(db),
         )
 
     @app.post("/profile")
     async def profile_save(request: Request):
         form = await request.form()
-        prof = profile.load(db)
-        prof["never"] = profile.lines(str(form.get("never", "")))
-        prof["notes"] = [x.strip() for x in str(form.get("notes", "")).splitlines() if x.strip()]
         chars = {}
         for name, value in form.multi_items():
             if name.startswith("chars:") and isinstance(value, str):
-                chars[name[6:]] = profile.lines(value)
+                chars[name[6:]] = value
         added = str(form.get("add_franchise", "")).strip()
         if added and added not in chars:
-            chars[added] = profile.lines(str(form.get("add_characters", "")))
-            prof["franchises"].setdefault(added, 0)
-        prof["characters"] = chars
-        profile.save(db, prof)
+            chars[added] = str(form.get("add_characters", ""))
+        try:
+            profile.edit(
+                db,
+                str(form.get("seen", "")),
+                chars,
+                str(form.get("never", "")),
+                str(form.get("notes", "")),
+            )
+        except profile.Stale:
+            return RedirectResponse("/profile?stale=1", status_code=303)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         return RedirectResponse("/profile?saved=1", status_code=303)
 
     @app.get("/log", response_class=HTMLResponse)
@@ -250,9 +234,12 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             raise HTTPException(400, f"not loaded: {type(e).__name__}") from e
         return RedirectResponse("/log", status_code=303)
 
+    def start_sweep() -> None:
+        threading.Thread(target=sweep.run, args=(db, s, "manual"), daemon=True).start()
+
     @app.post("/sweep")
     def sweep_now():
-        threading.Thread(target=sweep.run, args=(db, s, "manual"), daemon=True).start()
+        start_sweep()
         return RedirectResponse("/log", status_code=303)
 
     @app.get("/img/{name}")
@@ -279,6 +266,8 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             )["n"],
         },
     )
+
+    phone.mount(app, db, s, start_sweep, delivered)
 
     if start_scheduler:
         # Photos owed from a load that a restart cut short.
