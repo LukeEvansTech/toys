@@ -3,14 +3,14 @@
 {% macro cell(r) -%}
 <li class="cell">
   <a class="cell-link" href="/listing/{{ r.id }}">
-    <span class="cell-head"><span class="code">{{ r.source }}</span><span class="age">{{ r.first_seen | ago }}</span></span>
+    <span class="cell-head"><span>{{ r.source }}</span><span class="num">{{ r.first_seen | ago }}</span></span>
     <span class="ph">{% if r.photo %}<img src="/img/{{ r.photo }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">No photo</span>{% endif %}</span>
     <span class="t">{{ r.name }}</span>
-    <span class="price">{{ r.price or 'No price shown' }}</span>
-    {% if r.reason %}<span class="sub why">{{ r.reason }}</span>{% endif %}
+    <span class="num">{{ r.price or 'No price shown' }}</span>
+    {% if r.reason %}<span class="small">{{ r.reason }}</span>{% endif %}
   </a>
   {% if r.shops and r.shops | length > 1 %}
-  <ul class="shops">{% for x in r.shops %}<li><a href="{{ x.url }}" rel="noopener noreferrer"><span class="code">{{ x.source }}</span> <span class="price">{{ x.price or 'No price shown' }}</span></a></li>{% endfor %}</ul>
+  <ul class="plain small">{% for x in r.shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price or 'No price shown' }}</span></li>{% endfor %}</ul>
   {% endif %}
 </li>
 {%- endmacro %}
@@ -19,11 +19,11 @@
 <div class="panel"><div class="state"><p class="muted">No new listings to show yet. A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new.{% if waiting %} {{ waiting }} listings are on record from the baseline.{% endif %}</p></div></div>
 {% endif %}
 {% if picks %}
-<h2 class="rule-head"><span>For you</span><span class="n">{{ picks | length }}</span></h2>
+<div class="page-head"><h2>For you</h2><span class="small num">{{ picks | length }}</span></div>
 <ul class="grid grid-big">{% for r in picks %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% if rest %}
-<h2 class="rule-head"><span>Other new listings</span><span class="n">{{ rest | length }}</span></h2>
+<div class="page-head"><h2>Other new listings</h2><span class="small num">{{ rest | length }}</span></div>
 <ul class="grid">{% for r in rest %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% endblock %}
