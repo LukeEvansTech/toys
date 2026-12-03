@@ -1,24 +1,28 @@
 {% extends "base.html" %}
 {% block title %}{{ r.name }} · Toys{% endblock %}
 {% block main %}
-<p class="back"><a href="/new">New</a></p>
+<p class="small"><a href="/new">New</a></p>
 <h1 class="title">{{ r.name }}</h1>
-<p class="buy"><span class="price">{{ r.price or 'No price shown' }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a></p>
-{% if r.reason %}<p class="why">{{ r.reason }}</p>{% endif %}
+<div class="acts wrap"><span class="num title">{{ r.price or 'No price shown' }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a></div>
+{% if r.reason %}<p>{{ r.reason }}</p>{% endif %}
 {% if shops | length > 1 %}
-<ul class="shops">{% for x in shops %}<li><a href="{{ x.url }}" rel="noopener noreferrer"><span class="code">{{ x.source }}</span> <span class="price">{{ x.price or 'No price shown' }}</span></a></li>{% endfor %}</ul>
+<section class="panel">
+  <ul class="plain">{% for x in shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price or 'No price shown' }}</span></li>{% endfor %}</ul>
+</section>
 {% endif %}
 {% if facts %}
-<dl class="facts">{% for label, value in facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+<section class="panel pad">
+  <dl class="facts">{% for label, value in facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+</section>
 {% endif %}
 {% if photos %}
-<div class="photos">{% for p in photos %}<a href="/img/{{ p }}"><img src="/img/{{ p }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}"></a>{% endfor %}</div>
+<ul class="grid grid-big">{% for p in photos %}<li class="cell"><a class="cell-link" href="/img/{{ p }}"><span class="ph"><img src="/img/{{ p }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}"></span></a></li>{% endfor %}</ul>
 {% else %}
 <div class="panel"><div class="state"><p class="muted">The shop's photos could not be fetched, or have not been checked yet. Opening this page tries again, a few times.</p></div></div>
 {% endif %}
 {% if text %}
-<h2 class="rule-head"><span>What the shop says</span></h2>
-<p class="shop-text">{{ text }}</p>
+<h2>What the shop says</h2>
+<div class="prose">{% for line in text.splitlines() if line.strip() %}<p>{{ line }}</p>{% endfor %}</div>
 {% endif %}
 {% if tags %}<p class="muted">{{ tags | join(' · ') }}</p>{% endif %}
 {% endblock %}

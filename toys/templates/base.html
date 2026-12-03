@@ -6,14 +6,13 @@
   <title>{% block title %}Toys{% endblock %}</title>
   <link rel="icon" href="/design/icons/toys-favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/design/app.css?v={{ version }}">
-  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 </head>
 <body>
   <header class="top">
     <a class="mark" href="/" aria-label="Home"><img class="icon" src="/design/icons/toys.svg" alt="" width="28" height="28">Toys</a>
     <nav class="tabs" aria-label="Pages">
       <a href="/" {% if nav == 'shelf' %}aria-current="page"{% endif %}>Collection</a>
-      <a href="/orders" {% if nav == 'orders' %}aria-current="page"{% endif %}>On order{% if open_count %} <b class="n">{{ open_count }}</b>{% endif %}</a>
+      <a href="/orders" {% if nav == 'orders' %}aria-current="page"{% endif %}>On order{% if open_count %} <b>{{ open_count }}</b>{% endif %}</a>
       <a href="/new" {% if nav == 'new' %}aria-current="page"{% endif %}>New</a>
       <a href="/profile" {% if nav == 'profile' %}aria-current="page"{% endif %}>Likes</a>
       <a href="/log" {% if nav == 'log' %}aria-current="page"{% endif %}>Log</a>

@@ -5,27 +5,28 @@
 {% if empty %}
 <div class="panel"><div class="state"><p class="muted">The collection has not been loaded yet. Load <code>collection.json</code> on the <a href="/log">Log</a> page.</p></div></div>
 {% else %}
-<div class="lead">
-  <p class="count"><b>{{ items | length }}</b><span>piece{{ '' if items | length == 1 else 's' }}<br>{{ total | gbp }} paid{% if unpriced %}, {{ unpriced }} with no price on record{% endif %}</span></p>
+<div class="stats">
+  <div class="panel stat"><span class="label">Piece{{ '' if items | length == 1 else 's' }}</span><span class="value num">{{ items | length }}</span></div>
+  <div class="panel stat"><span class="label">Paid{% if unpriced %}, {{ unpriced }} with no price on record{% endif %}</span><span class="value num">{{ total | gbp }}</span></div>
 </div>
-<form class="filters" method="get" action="/">
-  <label><span>Show</span>
+<form class="panel filters" method="get" action="/">
+  <label class="field"><span>Show</span>
     <select class="input" name="show">
       <option value="">Everything</option>
       {% for k, v in groups.items() %}<option value="{{ k }}" {{ 'selected' if f.show == k }}>{{ v }}</option>{% endfor %}
     </select></label>
-  <label><span>Franchise</span>
+  <label class="field"><span>Franchise</span>
     <select class="input" name="franchise">
       <option value="">All</option>
       <option value="-" {{ 'selected' if f.franchise == '-' }}>Not set</option>
       {% for x in franchises %}<option {{ 'selected' if f.franchise == x }}>{{ x }}</option>{% endfor %}
     </select></label>
-  <label><span>Seller</span>
+  <label class="field"><span>Seller</span>
     <select class="input" name="vendor">
       <option value="">All</option>
       {% for x in vendors %}<option {{ 'selected' if f.vendor == x }}>{{ x }}</option>{% endfor %}
     </select></label>
-  <label class="grow"><span>Find</span>
+  <label class="field grow"><span>Find</span>
     <input class="input" type="search" name="q" value="{{ f.q }}" placeholder="Name, maker, order number"></label>
   <button class="btn" type="submit">Apply</button>
 </form>
