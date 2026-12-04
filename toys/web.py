@@ -3,7 +3,6 @@ second, open route so a mail client can load photos without a session."""
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import threading
 from pathlib import Path
@@ -11,7 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import design, images, metrics, runs, scheduler
+from fieldkit import design, images, metrics, pages, runs, scheduler
 from fieldkit.db import DB
 
 from . import collection, phone, profile, sweep, views
@@ -22,19 +21,18 @@ HERE = Path(__file__).parent
 MAX_UPLOAD = 5_000_000
 PHOTO_UPLOAD = 25_000_000
 PHOTOS = threading.Lock()
-
-
-def ago(stamp: str | None) -> str:
-    if not stamp:
-        return "never"
-    mins = int((dt.datetime.now(dt.timezone.utc) - runs.parse(stamp)).total_seconds() // 60)
-    if mins < 1:
-        return "just now"
-    if mins < 60:
-        return f"{mins} min ago"
-    if mins < 60 * 36:
-        return f"{mins // 60} h ago"
-    return f"{mins // 1440} days ago"
+STALE = (
+    "Not saved: the likes changed since that page was loaded."
+    " Here they are as they are now."
+)
+SAVED = "Saved. The next sweep judges new listings against these lists."
+TABS = [
+    ("shelf", "Collection", "/"),
+    ("orders", "On order", "/orders"),
+    ("new", "New", "/new"),
+    ("profile", "Likes", "/profile"),
+    ("log", "Log", "/log"),
+]
 
 
 def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = False) -> FastAPI:
@@ -43,7 +41,6 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
     tpl.env.filters.update(
-        ago=ago,
         gbp=views.gbp,
         price=views.price,
         maker_line=views.maker_line,
@@ -52,14 +49,26 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         parcel_line=views.parcel_line,
     )
     tpl.env.globals.update(NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS)
+    pages.register(tpl.env, "toys", TABS, tz=s.common.timezone)
+
+    def sweep_item() -> tuple[str, str]:
+        last = db.one("SELECT * FROM runs WHERE finished IS NOT NULL ORDER BY id DESC")
+        running = sweep.BUSY.is_set()
+        tone, text = pages.run_item(
+            last, running, "Shops checked", "Sweeping now", "Shops not checked yet"
+        )
+        # A sweep whose mail failed is a failure to the owner, whatever it read.
+        if last and not running and (last["alerts"] or "").startswith("failed"):
+            tone = "bad"
+        return tone, text
 
     def page(request: Request, name: str, nav: str, **ctx):
         base = {
             "nav": nav,
             "version": s.common.version,
             "running": sweep.BUSY.is_set(),
-            "last_run": db.one("SELECT * FROM runs WHERE finished IS NOT NULL ORDER BY id DESC"),
-            "open_count": len(collection.find(db, show="open")),
+            "sweep_item": sweep_item(),
+            "counts": {"orders": len(collection.find(db, show="open")) or None},
         }
         return tpl.TemplateResponse(request, name, base | ctx)
 
@@ -133,8 +142,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             p=prof,
             owned=owned,
             names=names,
-            saved=saved,
-            stale=stale,
+            notices=[n for n, on in ((("warn", STALE), stale), (("ok", SAVED), saved)) if on],
             seen=profile.current(db),
         )
 

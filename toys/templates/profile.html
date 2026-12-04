@@ -1,8 +1,6 @@
-{% extends "base.html" %}
-{% block title %}Likes · Toys{% endblock %}
+{% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
+{% block title %}Likes{% endblock %}
 {% block main %}
-{% if stale %}<p class="status"><span><i class="dot warn"></i>Not saved: the likes changed since that page was loaded. Here they are as they are now.</span></p>{% endif %}
-{% if saved %}<p class="status"><span><i class="dot ok"></i>Saved. The next sweep judges new listings against these lists.</span></p>{% endif %}
 <form class="stack" method="post" action="/profile">
   <input type="hidden" name="seen" value="{{ seen }}">
   <h2>Characters you collect</h2>
@@ -12,15 +10,13 @@
     <textarea class="input" name="chars:{{ name }}" rows="3">{{ p.characters.get(name, []) | join(', ') }}</textarea></label>
   {% endfor %}
   <div class="form-row">
-    <label class="field"><span>Add a franchise</span><input class="input" type="text" name="add_franchise" autocomplete="off"></label>
-    <label class="field"><span>Its characters</span><input class="input" type="text" name="add_characters" autocomplete="off"></label>
+    {{ fkp.text("add_franchise", "Add a franchise") }}
+    {{ fkp.text("add_characters", "Its characters") }}
   </div>
   <h2>Never</h2>
-  <label class="field"><span>Characters you never want, whatever the franchise</span>
-    <textarea class="input" name="never" rows="2">{{ p.never | join(', ') }}</textarea></label>
+  {{ fkp.textarea("never", "Characters you never want, whatever the franchise", p.never | join(', '), 2) }}
   <h2>Notes for the judge</h2>
-  <label class="field"><span>One note per line, in your own words. A note can rule out a kind of figure.</span>
-    <textarea class="input" name="notes" rows="5">{{ p.notes | join('\n') }}</textarea></label>
+  {{ fkp.textarea("notes", "One note per line, in your own words. A note can rule out a kind of figure.", p.notes | join('\n'), 5) }}
   <div class="acts wrap"><button class="btn primary" type="submit">Save</button></div>
 </form>
 {% endblock %}

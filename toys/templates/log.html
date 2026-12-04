@@ -1,8 +1,8 @@
-{% extends "base.html" %}
-{% block title %}Log · Toys{% endblock %}
+{% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
+{% block title %}Log{% endblock %}
 {% block main %}
 <div class="page-head">
-  <p class="muted">Next sweep {{ next_at.strftime('%a %d %b %H:%M') }}. {{ counts.collection }} pieces in the collection, {{ counts.listings }} shop listings on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
+  <p class="muted">Next sweep {{ fkp.when(next_at) }}. {{ counts.collection }} pieces in the collection, {{ counts.listings }} shop listings on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
   <form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>
 </div>
 <div class="page-head"><h2>Sweeps</h2><span class="small num">{{ recent | length }}</span></div>
@@ -10,19 +10,19 @@
 <section class="panel"><ul class="plain">
   {% for r, cover in recent %}
   <li>
-    <span><span class="num">{{ r.started }}</span> · {{ r.trigger }} · {% if r.status == 'failed' or r.alerts.startswith('failed') %}<b class="failed">{{ r.status }}</b>{% else %}<b>{{ r.status }}</b>{% endif %}{% if r.alerts %} · mail: {{ r.alerts }}{% endif %}{% if r.error %} · {{ r.error }}{% endif %}</span>
+    <span>{{ fkp.when(r.started) }} · {{ r.trigger }} · {% if r.alerts.startswith('failed') %}{{ fkp.badge(fk.state(r.status)[0], 'bad') }}{% else %}{{ fkp.run_badge(r.status) }}{% endif %}{% if r.alerts %} · mail: {{ r.alerts }}{% endif %}{% if r.error %} · {{ r.error }}{% endif %}</span>
     <span class="small">{{ cover | join(' · ') }}</span>
   </li>
   {% endfor %}
 </ul></section>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">No sweep has run yet.</p></div></div>
+<div class="panel">{{ fkp.empty("No sweep has run yet") }}</div>
 {% endif %}
 <h2>Load data</h2>
 <p class="muted">The collection and the likes are built outside the app. Loading a file replaces what is here.</p>
 <form class="row" method="post" action="/import" enctype="multipart/form-data">
   <label class="field"><span>File</span><input type="file" name="file" accept="application/json,.json" required></label>
-  <label class="field"><span>It is</span><select class="input" name="kind"><option value="collection">collection.json</option><option value="profile">profile.json</option><option value="photos">photos.json (record id to photo link)</option></select></label>
+  {{ fkp.select("kind", "It is", [("collection", "collection.json"), ("profile", "profile.json"), ("photos", "photos.json (record id to photo link)")]) }}
   <button class="btn" type="submit">Load</button>
 </form>
 {% endblock %}

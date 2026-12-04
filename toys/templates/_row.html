@@ -1,3 +1,4 @@
+{% import "fieldkit_page.html" as fkp %}
 {% macro row(i) -%}
 <tr>
   <td data-label="Record" class="num small">{{ i.id }}</td>
@@ -12,6 +13,6 @@
     <small class="small">{{ i | bought }}</small>
   </td>
   <td class="r num" data-label="Paid">{{ i.gbp_paid | gbp }}</td>
-  <td data-label="State">{% if i.group == 'open' %}<span class="badge warn">{{ i.state }}</span>{% else %}{{ i.state }}{% endif %}</td>
+  <td data-label="State">{% if i.group == 'open' %}{{ fkp.badge(i.state, 'warn') }}{% else %}{{ i.state }}{% endif %}</td>
 </tr>
 {%- endmacro %}

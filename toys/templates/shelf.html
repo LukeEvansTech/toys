@@ -1,29 +1,26 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% from "_piece.html" import piece %}
-{% block title %}Collection · Toys{% endblock %}
+{% block title %}Collection{% endblock %}
 {% block main %}
 {% if empty %}
-<div class="panel"><div class="state"><p class="muted">The collection has not been loaded yet. Load <code>collection.json</code> on the <a href="/log">Log</a> page.</p></div></div>
+<div class="panel">{{ fkp.empty("The collection has not been loaded yet", "Load collection.json on the Log page.", "Open the Log page", "/log") }}</div>
 {% else %}
 <div class="stats">
-  <div class="panel stat"><span class="label">Piece{{ '' if items | length == 1 else 's' }}</span><span class="value num">{{ items | length }}</span></div>
-  <div class="panel stat"><span class="label">Paid{% if note %}, {{ note }}{% endif %}</span><span class="value num">{{ total }}</span></div>
+  {{ fkp.stat("Piece" if items | length == 1 else "Pieces", items | length) }}
+  {{ fkp.stat("Paid" ~ (", " ~ note if note else ""), total) }}
 </div>
 <form class="panel filters" method="get" action="/">
 {% for name, label in (("show", "Show"), ("franchise", "Franchise"), ("vendor", "Seller")) %}
-  <label class="field"><span>{{ label }}</span>
-    <select class="input" name="{{ name }}">
-      {% for value, word in choices[name] %}<option value="{{ value }}" {{ 'selected' if f[name] == value }}>{{ word }}</option>{% endfor %}
-    </select></label>
+  {{ fkp.select(name, label, choices[name], f[name]) }}
 {% endfor %}
   <label class="field grow"><span>Find</span>
     <input class="input" type="search" name="q" value="{{ f.q }}" placeholder="Name, maker, order number"></label>
-  <button class="btn" type="submit">Apply</button>
+  {{ fkp.buttons("/" if f.show or f.franchise or f.vendor or f.q else "") }}
 </form>
 {% if items %}
 <ul class="grid grid-big">{% for i in items %}{{ piece(i) }}{% endfor %}</ul>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">Nothing matches these filters. <a href="/">Clear them</a>.</p></div></div>
+<div class="panel">{{ fkp.empty("Nothing matches these filters", "", "Clear them", "/") }}</div>
 {% endif %}
 <script>
   for (const s of document.querySelectorAll('.filters select')) s.addEventListener('change', () => s.form.submit());
