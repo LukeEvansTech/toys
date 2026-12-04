@@ -2,10 +2,10 @@
 {% block title %}Log{% endblock %}
 {% block main %}
 <div class="page-head">
-  <p class="muted">Next sweep {{ fkp.when(next_at) }}. {{ counts.collection }} pieces in the collection, {{ counts.listings }} shop listings on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
+  <p class="muted">Next sweep {{ fkp.when(next_at) }}. {{ fkp.count(counts.collection, "piece") }} in the collection, {{ fkp.count(counts.listings, "shop listing") }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
   <form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>
 </div>
-<div class="page-head"><h2>Sweeps</h2><span class="small num">{{ recent | length }}</span></div>
+{{ fkp.page_head("Sweeps", recent | length) }}
 {% if recent %}
 <section class="panel"><ul class="plain">
   {% for r, cover in recent %}
@@ -21,7 +21,7 @@
 <h2>Load data</h2>
 <p class="muted">The collection and the likes are built outside the app. Loading a file replaces what is here.</p>
 <form class="row" method="post" action="/import" enctype="multipart/form-data">
-  <label class="field"><span>File</span><input type="file" name="file" accept="application/json,.json" required></label>
+  {{ fkp.file("file", "File", "application/json,.json", true) }}
   {{ fkp.select("kind", "It is", [("collection", "collection.json"), ("profile", "profile.json"), ("photos", "photos.json (record id to photo link)")]) }}
   <button class="btn" type="submit">Load</button>
 </form>

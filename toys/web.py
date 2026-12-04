@@ -42,7 +42,6 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         price=views.price,
         maker_line=views.maker_line,
         seller=views.seller,
-        bought=views.bought,
         parcel_line=views.parcel_line,
     )
     tpl.env.globals.update(NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS)
@@ -50,14 +49,16 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
 
     def sweep_item() -> tuple[str, str]:
         last = db.one("SELECT * FROM runs WHERE finished IS NOT NULL ORDER BY id DESC")
-        running = sweep.BUSY.is_set()
-        tone, text = pages.run_item(
-            last, running, "Shops checked", "Sweeping now", "Shops not checked yet"
-        )
         # A sweep whose mail failed is a failure to the owner, whatever it read.
-        if last and not running and (last["alerts"] or "").startswith("failed"):
-            tone = "bad"
-        return tone, text
+        failed = last is not None and (last["alerts"] or "").startswith("failed")
+        return pages.run_item(
+            last,
+            sweep.BUSY.is_set(),
+            "Shops checked",
+            "Sweeping now",
+            "Shops not checked yet",
+            tone="bad" if failed else None,
+        )
 
     def page(request: Request, name: str, nav: str, **ctx):
         base = {

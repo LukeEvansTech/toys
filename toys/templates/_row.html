@@ -10,7 +10,7 @@
   </td>
   <td data-label="Seller">
     {{ i | seller }}
-    <small class="small">{{ i | bought }}</small>
+    <small class="small">{{ fkp.day(i.bought) if i.bought else 'No date' }}</small>
   </td>
   <td class="r num" data-label="Paid">{{ i.gbp_paid | gbp }}</td>
   <td data-label="State">{% if i.group == 'open' %}{{ fkp.badge(i.state, 'warn') }}{% else %}{{ i.state }}{% endif %}</td>

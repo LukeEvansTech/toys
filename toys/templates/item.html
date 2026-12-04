@@ -7,10 +7,11 @@
 {% if i.photo %}<ul class="grid grid-big"><li class="cell"><a class="cell-link" href="/img/{{ i.photo }}"><span class="ph tall"><img src="/img/{{ i.photo }}" alt="{{ i.item }}"></span></a></li></ul>{% endif %}
 <section class="panel pad"><dl class="facts">
   <dt>State</dt><dd>{% if i.group == 'open' %}{{ fkp.badge(i.state, 'warn') }}{% else %}{{ i.state }}{% endif %}</dd>
-  {% for label, value, number in facts %}<dt>{{ label }}</dt><dd{% if number %} class="num"{% endif %}>{{ value }}</dd>
+  {% for label, value, number in facts %}<dt>{{ label }}</dt><dd{% if number %} class="num"{% endif %}>
+    {%- if label == 'Bought' and i.bought %}{{ fkp.day(i.bought) }}{% else %}{{ value }}{% endif %}</dd>
   {% endfor %}</dl></section>
 </div>
-<div class="page-head"><h2>Deliveries</h2><span class="small num">{{ i.parcels | length }}</span></div>
+{{ fkp.page_head("Deliveries", i.parcels | length) }}
 {% if i.parcels %}
 <section class="panel"><ul class="plain">{% for p in i.parcels %}<li><span>{{ p | parcel_line }}</span></li>{% endfor %}</ul></section>
 {% else %}
@@ -22,7 +23,7 @@
 {% endif %}
 <h2>Photo</h2>
 <form class="row" method="post" action="/item/{{ i.id }}/photo" enctype="multipart/form-data">
-  <label class="field"><span>{{ 'Replace it with' if i.photo else 'Add one' }}</span><input type="file" name="file" accept="image/*" required></label>
+  {{ fkp.file("file", 'Replace it with' if i.photo else 'Add one', "image/*", true) }}
   <button class="btn" type="submit">Save photo</button>
 </form>
 {% endblock %}

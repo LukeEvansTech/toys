@@ -13,8 +13,7 @@
 {% for name, label in (("show", "Show"), ("franchise", "Franchise"), ("vendor", "Seller")) %}
   {{ fkp.select(name, label, choices[name], f[name]) }}
 {% endfor %}
-  <label class="field grow"><span>Find</span>
-    <input class="input" type="search" name="q" value="{{ f.q }}" placeholder="Name, maker, order number"></label>
+  {{ fkp.text("q", "Find", f.q, type="search", grow=true, placeholder="Name, maker, order number") }}
   {{ fkp.buttons("/" if f.show or f.franchise or f.vendor or f.q else "") }}
 </form>
 {% if items %}
