@@ -1,0 +1,41 @@
+{
+  "items": [
+    {
+      "id": "P002",
+      "item": "Gull diorama",
+      "line": "Example Works · Sky Pirates",
+      "seller": "Sample Figures",
+      "bought": "2025-12-20",
+      "paid": "£145.50",
+      "state": "chase: no dispatch date",
+      "tone": "warn",
+      "photo": "/img/s2.jpg"
+    },
+    {
+      "id": "P001",
+      "item": "Captain Wren 1/6 statue",
+      "line": "Example Works · Sky Pirates",
+      "seller": "Example Collectibles",
+      "bought": "2025-11-02",
+      "paid": "£320",
+      "state": "received",
+      "tone": "plain",
+      "photo": "/img/s1.jpg"
+    },
+    {
+      "id": "P003",
+      "item": "Moon Knight bust",
+      "line": "No maker or franchise set",
+      "seller": "Seller not known",
+      "bought": "No date",
+      "paid": "–",
+      "state": "refunded",
+      "tone": "plain",
+      "photo": null
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 3
+}

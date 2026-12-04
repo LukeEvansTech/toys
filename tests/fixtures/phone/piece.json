@@ -1,0 +1,51 @@
+{
+  "id": "P002",
+  "item": "Gull diorama",
+  "line": "Example Works · Sky Pirates",
+  "seller": "Sample Figures",
+  "bought": "2025-12-20",
+  "paid": "£145.50",
+  "state": "chase: no dispatch date",
+  "tone": "warn",
+  "photo": "/img/s2.jpg",
+  "facts": [
+    {
+      "label": "Record",
+      "value": "P002"
+    },
+    {
+      "label": "Maker",
+      "value": "Example Works"
+    },
+    {
+      "label": "Franchise",
+      "value": "Sky Pirates"
+    },
+    {
+      "label": "Seller",
+      "value": "Sample Figures"
+    },
+    {
+      "label": "Order",
+      "value": "No reference"
+    },
+    {
+      "label": "Bought",
+      "value": "2025-12-20"
+    },
+    {
+      "label": "Paid",
+      "value": "£145.50 (185.00 USD)"
+    },
+    {
+      "label": "Seller says",
+      "value": "Nothing on record"
+    },
+    {
+      "label": "Kind",
+      "value": "Not set"
+    }
+  ],
+  "parcels": [],
+  "notes": ["Deposit paid in March."]
+}

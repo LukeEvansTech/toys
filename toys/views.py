@@ -1,0 +1,140 @@
+"""What the pages show, read and worded once: the pages and the phone's JSON both take it from
+here, so the two never say different things."""
+
+from __future__ import annotations
+
+import json
+
+from fieldkit.db import DB
+from fieldkit.llm import LLM
+
+from . import collection, sweep, twins
+from .config import Settings
+
+FACT_LABELS = {
+    "scale": "Scale",
+    "size": "Size",
+    "edition": "Edition",
+    "material": "Material",
+    "studio": "Studio",
+    "deposit": "Deposit",
+    "balance": "Balance",
+    "release": "Release",
+}
+# The two parts of New, in the order they are shown.
+NEW_GROUPS = {"picks": "For you", "other": "Other new listings"}
+NO_PHOTOS = (
+    "The shop's photos could not be fetched, or have not been checked yet. Opening this page"
+    " tries again, a few times."
+)
+
+
+def gbp(value: float | None) -> str:
+    if value is None:
+        return "–"
+    return f"£{value:,.0f}" if value == int(value) else f"£{value:,.2f}"
+
+
+def price(text: str) -> str:
+    return text or "No price shown"
+
+
+def web_link(url: str) -> str:
+    """A shop's link, or '' for anything that is not a web address."""
+    return url if url.startswith(("https://", "http://")) else ""
+
+
+def maker_line(i: dict) -> str:
+    return " · ".join(x for x in (i["maker"], i["franchise"]) if x) or "No maker or franchise set"
+
+
+def seller(i: dict) -> str:
+    return i["vendor"] or "Seller not known"
+
+
+def bought(i: dict) -> str:
+    return i["bought"] or "No date"
+
+
+def parcel_line(p: dict) -> str:
+    parts = [str(p.get("name", "")), str(p.get("carrier", ""))]
+    parts.append("delivered" if p.get("delivered") else "not delivered")
+    if p.get("last"):
+        parts.append(str(p["last"]))
+    return " · ".join(parts)
+
+
+def new_cards(db: DB) -> dict[str, list[dict]]:
+    """New's cards, one per statue, split into its two parts."""
+    shown = db.all(
+        "SELECT * FROM listings WHERE judged IS NOT NULL AND dropped = 0"
+        " ORDER BY first_seen DESC, liked DESC, name LIMIT 300"
+    )
+    cards = twins.cards(db, [dict(r) for r in shown])
+    return {
+        "picks": [r for r in cards if (r["liked"] or 0) >= 2],
+        "other": [r for r in cards if (r["liked"] or 0) < 2],
+    }
+
+
+def waiting(db: DB) -> int:
+    """Listings on record from a baseline, not judged."""
+    return int(db.one("SELECT COUNT(*) n FROM listings WHERE judged IS NULL")["n"])
+
+
+def listing(db: DB, s: Settings, listing_id: int) -> dict | None:
+    """One listing's page, or None when it has none. Opening it may read the shop's page (see
+    ``sweep.fill_detail``)."""
+    r = db.one("SELECT * FROM listings WHERE id = ?", listing_id)
+    # An unjudged or dropped listing has no page: its photos have not been cleared.
+    if r is None or r["judged"] is None or r["dropped"]:
+        return None
+    c = s.common
+    detail = sweep.fill_detail(db, s, LLM(c.llm_url, c.llm_key, c.llm_model), dict(r))
+    if detail.get("dropped"):  # a photo on its own page was not clear
+        return None
+    return {
+        "r": r,
+        "shops": twins.cards(db, [dict(r)])[0]["shops"],
+        "photos": detail.get("photos") or ([r["photo"]] if r["photo"] else []),
+        "facts": [(FACT_LABELS[k], v) for k, v in (detail.get("facts") or {}).items()],
+        "text": detail.get("text", ""),
+        "tags": json.loads(r["tags"]),
+    }
+
+
+def shelf_filters(db: DB) -> dict[str, list[tuple[str, str]]]:
+    """The collection's filters as (value, word) choices; '' is no filter."""
+    everything = collection.find(db)
+    return {
+        "show": [("", "Everything"), *collection.GROUPS.items()],
+        "franchise": [("", "All"), ("-", "Not set")]
+        + [(x, x) for x in sorted({i["franchise"] for i in everything if i["franchise"]})],
+        "vendor": [("", "All")]
+        + [(x, x) for x in sorted({i["vendor"] for i in everything if i["vendor"]})],
+    }
+
+
+def paid(items: list[dict]) -> tuple[str, str]:
+    """What the pieces cost, and a note when some have no price on record."""
+    unpriced = sum(1 for i in items if i["gbp_paid"] is None)
+    note = f"{unpriced} with no price on record" if unpriced else ""
+    return gbp(sum(i["gbp_paid"] or 0 for i in items)), note
+
+
+def piece_facts(i: dict) -> list[tuple[str, str, bool]]:
+    """A piece's facts after its state: (label, value, whether the value is a number)."""
+    cost = gbp(i["gbp_paid"])
+    if i["amount"] and i["currency"] and i["currency"] != "GBP":
+        cost += f" ({i['amount']:.2f} {i['currency']})"
+    return [
+        ("Record", i["id"], True),
+        ("Maker", i["maker"] or "Not set", False),
+        ("Franchise", i["franchise"] or "Not set", False),
+        ("Seller", i["vendor"] or "Not known", False),
+        ("Order", i["order_ref"] or "No reference", True),
+        ("Bought", bought(i), True),
+        ("Paid", cost, True),
+        ("Seller says", i["seller_status"] or "Nothing on record", False),
+        ("Kind", i["kind"] or "Not set", False),
+    ]

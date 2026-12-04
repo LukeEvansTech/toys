@@ -1,0 +1,98 @@
+{
+  "items": [
+    {
+      "id": 8,
+      "name": "Captain Wren 1/4 premium",
+      "source": "Example Collectibles",
+      "price": "£1,150.00",
+      "reason": "Captain Wren 1/4 premium matches a character you collect",
+      "first_seen": "2026-01-03T07:08:00Z",
+      "photo": "/img/p8.jpg",
+      "shops": [
+        {
+          "source": "Example Collectibles",
+          "url": "https://shop.example/8",
+          "price": "£1,150.00"
+        }
+      ],
+      "shops_word": ""
+    },
+    {
+      "id": 1,
+      "name": "Captain Wren on deck",
+      "source": "Example Collectibles",
+      "price": "£299.00",
+      "reason": "Captain Wren on deck matches a character you collect",
+      "first_seen": "2026-01-02T07:01:00Z",
+      "photo": "/img/p1.jpg",
+      "shops": [
+        {
+          "source": "Example Collectibles",
+          "url": "https://shop.example/1",
+          "price": "£299.00"
+        },
+        {
+          "source": "Sample Figures",
+          "url": "https://shop.example/2",
+          "price": "No price shown"
+        }
+      ],
+      "shops_word": "2 shops"
+    },
+    {
+      "id": 7,
+      "name": "Gull and Captain Wren duo",
+      "source": "Sample Figures",
+      "price": "£299.00",
+      "reason": "Gull and Captain Wren duo matches a character you collect",
+      "first_seen": "2026-01-02T07:07:00Z",
+      "photo": "/img/p7.jpg",
+      "shops": [
+        {
+          "source": "Sample Figures",
+          "url": "https://shop.example/7",
+          "price": "£299.00"
+        }
+      ],
+      "shops_word": ""
+    },
+    {
+      "id": 9,
+      "name": "Gull night version",
+      "source": "Sample Figures",
+      "price": "£299.00",
+      "reason": "Gull night version matches a character you collect",
+      "first_seen": "2026-01-01T07:09:00Z",
+      "photo": "/img/p9.jpg",
+      "shops": [
+        {
+          "source": "Sample Figures",
+          "url": "https://shop.example/9",
+          "price": "£299.00"
+        }
+      ],
+      "shops_word": ""
+    },
+    {
+      "id": 3,
+      "name": "Gull with lantern",
+      "source": "Sample Figures",
+      "price": "£299.00",
+      "reason": "Gull with lantern matches a character you collect",
+      "first_seen": "2026-01-01T07:03:00Z",
+      "photo": null,
+      "shops": [
+        {
+          "source": "Sample Figures",
+          "url": "https://shop.example/3",
+          "price": "£299.00"
+        }
+      ],
+      "shops_word": ""
+    }
+  ],
+  "page": 1,
+  "pages": 1,
+  "per_page": 50,
+  "total": 5
+}

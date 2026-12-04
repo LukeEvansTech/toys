@@ -7,7 +7,7 @@
 {% else %}
 <div class="stats">
   <div class="panel stat"><span class="label">Orders not yet on the shelf</span><span class="value num">{{ count }}</span></div>
-  <div class="panel stat"><span class="label">Paid so far</span><span class="value num">{{ total | gbp }}</span></div>
+  <div class="panel stat"><span class="label">Paid so far</span><span class="value num">{{ total }}</span></div>
 </div>
 {% for state, items in by_state.items() %}
 <section class="panel">

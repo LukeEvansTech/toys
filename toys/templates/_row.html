@@ -4,12 +4,12 @@
   <td>
     <div class="item"><span>
       <b><a href="/item/{{ i.id }}">{{ i.item }}</a></b>
-      <small>{{ [i.maker, i.franchise] | select | join(' · ') or 'No maker or franchise set' }}</small>
+      <small>{{ i | maker_line }}</small>
     </span></div>
   </td>
   <td data-label="Seller">
-    {{ i.vendor or 'Seller not known' }}
-    <small class="small">{{ i.bought or 'No date' }}</small>
+    {{ i | seller }}
+    <small class="small">{{ i | bought }}</small>
   </td>
   <td class="r num" data-label="Paid">{{ i.gbp_paid | gbp }}</td>
   <td data-label="State">{% if i.group == 'open' %}<span class="badge warn">{{ i.state }}</span>{% else %}{{ i.state }}{% endif %}</td>

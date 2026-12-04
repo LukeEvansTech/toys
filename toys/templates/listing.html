@@ -3,11 +3,11 @@
 {% block main %}
 <p class="small"><a href="/new">New</a></p>
 <h1 class="title">{{ r.name }}</h1>
-<div class="acts wrap"><span class="num title">{{ r.price or 'No price shown' }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a></div>
+<div class="acts wrap"><span class="num title">{{ r.price | price }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a></div>
 {% if r.reason %}<p>{{ r.reason }}</p>{% endif %}
 {% if shops | length > 1 %}
 <section class="panel">
-  <ul class="plain">{% for x in shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price or 'No price shown' }}</span></li>{% endfor %}</ul>
+  <ul class="plain">{% for x in shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price | price }}</span></li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if facts %}
@@ -18,7 +18,7 @@
 {% if photos %}
 <ul class="grid grid-big">{% for p in photos %}<li class="cell"><a class="cell-link" href="/img/{{ p }}"><span class="ph"><img src="/img/{{ p }}" alt="" loading="{{ 'eager' if loop.first else 'lazy' }}"></span></a></li>{% endfor %}</ul>
 {% else %}
-<div class="panel"><div class="state"><p class="muted">The shop's photos could not be fetched, or have not been checked yet. Opening this page tries again, a few times.</p></div></div>
+<div class="panel"><div class="state"><p class="muted">{{ NO_PHOTOS }}</p></div></div>
 {% endif %}
 {% if text %}
 <h2>What the shop says</h2>

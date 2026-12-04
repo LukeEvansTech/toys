@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Likes · Toys{% endblock %}
 {% block main %}
+{% if stale %}<p class="status"><span><i class="dot warn"></i>Not saved: the likes changed since that page was loaded. Here they are as they are now.</span></p>{% endif %}
 {% if saved %}<p class="status"><span><i class="dot ok"></i>Saved. The next sweep judges new listings against these lists.</span></p>{% endif %}
 <form class="stack" method="post" action="/profile">
+  <input type="hidden" name="seen" value="{{ seen }}">
   <h2>Characters you collect</h2>
   <p class="muted">One per line or separated by commas. A new listing in a franchise below that names none of its characters is not a match.</p>
   {% for name in names %}

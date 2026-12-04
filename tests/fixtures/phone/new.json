@@ -1,0 +1,15 @@
+{
+  "groups": [
+    {
+      "key": "picks",
+      "word": "For you",
+      "count": 5
+    },
+    {
+      "key": "other",
+      "word": "Other new listings",
+      "count": 1
+    }
+  ],
+  "waiting": 1
+}

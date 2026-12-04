@@ -6,11 +6,11 @@
     <span class="cell-head"><span>{{ r.source }}</span><span class="num">{{ r.first_seen | ago }}</span></span>
     <span class="ph">{% if r.photo %}<img src="/img/{{ r.photo }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">No photo</span>{% endif %}</span>
     <span class="t">{{ r.name }}</span>
-    <span class="num">{{ r.price or 'No price shown' }}</span>
+    <span class="num">{{ r.price | price }}</span>
     {% if r.reason %}<span class="small">{{ r.reason }}</span>{% endif %}
   </a>
   {% if r.shops and r.shops | length > 1 %}
-  <ul class="plain small">{% for x in r.shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price or 'No price shown' }}</span></li>{% endfor %}</ul>
+  <ul class="plain small">{% for x in r.shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price | price }}</span></li>{% endfor %}</ul>
   {% endif %}
 </li>
 {%- endmacro %}
@@ -19,11 +19,11 @@
 <div class="panel"><div class="state"><p class="muted">No new listings to show yet. A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new.{% if waiting %} {{ waiting }} listings are on record from the baseline.{% endif %}</p></div></div>
 {% endif %}
 {% if picks %}
-<div class="page-head"><h2>For you</h2><span class="small num">{{ picks | length }}</span></div>
+<div class="page-head"><h2>{{ NEW_GROUPS.picks }}</h2><span class="small num">{{ picks | length }}</span></div>
 <ul class="grid grid-big">{% for r in picks %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% if rest %}
-<div class="page-head"><h2>Other new listings</h2><span class="small num">{{ rest | length }}</span></div>
+<div class="page-head"><h2>{{ NEW_GROUPS.other }}</h2><span class="small num">{{ rest | length }}</span></div>
 <ul class="grid">{% for r in rest %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% endblock %}

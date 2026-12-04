@@ -7,25 +7,15 @@
 {% else %}
 <div class="stats">
   <div class="panel stat"><span class="label">Piece{{ '' if items | length == 1 else 's' }}</span><span class="value num">{{ items | length }}</span></div>
-  <div class="panel stat"><span class="label">Paid{% if unpriced %}, {{ unpriced }} with no price on record{% endif %}</span><span class="value num">{{ total | gbp }}</span></div>
+  <div class="panel stat"><span class="label">Paid{% if note %}, {{ note }}{% endif %}</span><span class="value num">{{ total }}</span></div>
 </div>
 <form class="panel filters" method="get" action="/">
-  <label class="field"><span>Show</span>
-    <select class="input" name="show">
-      <option value="">Everything</option>
-      {% for k, v in groups.items() %}<option value="{{ k }}" {{ 'selected' if f.show == k }}>{{ v }}</option>{% endfor %}
+{% for name, label in (("show", "Show"), ("franchise", "Franchise"), ("vendor", "Seller")) %}
+  <label class="field"><span>{{ label }}</span>
+    <select class="input" name="{{ name }}">
+      {% for value, word in choices[name] %}<option value="{{ value }}" {{ 'selected' if f[name] == value }}>{{ word }}</option>{% endfor %}
     </select></label>
-  <label class="field"><span>Franchise</span>
-    <select class="input" name="franchise">
-      <option value="">All</option>
-      <option value="-" {{ 'selected' if f.franchise == '-' }}>Not set</option>
-      {% for x in franchises %}<option {{ 'selected' if f.franchise == x }}>{{ x }}</option>{% endfor %}
-    </select></label>
-  <label class="field"><span>Seller</span>
-    <select class="input" name="vendor">
-      <option value="">All</option>
-      {% for x in vendors %}<option {{ 'selected' if f.vendor == x }}>{{ x }}</option>{% endfor %}
-    </select></label>
+{% endfor %}
   <label class="field grow"><span>Find</span>
     <input class="input" type="search" name="q" value="{{ f.q }}" placeholder="Name, maker, order number"></label>
   <button class="btn" type="submit">Apply</button>

@@ -618,13 +618,22 @@ def test_likes_are_edited_in_the_app(env):
     s, db, _ = env
     client = TestClient(create_app(s, db))
     assert "Turtle, Dragon" in client.get("/profile").text
+    seen = profile.current(db)
+    assert f'name="seen" value="{seen}"' in client.get("/profile").text
     form = {
+        "seen": seen,
         "chars:Monsters": "Turtle\nBird",
         "never": "Villain, Rival",
         "notes": "One.\nTwo.",
     }
     form |= {"add_franchise": "Robots", "add_characters": "Unit One"}
-    assert client.post("/profile", data=form, follow_redirects=False).status_code == 303
+    saved = client.post("/profile", data=form, follow_redirects=False)
+    assert saved.headers["location"] == "/profile?saved=1"
+    # The same form again was made from likes that have since changed: nothing is saved.
+    again = client.post("/profile", data=form | {"never": "Nobody"}, follow_redirects=False)
+    assert again.headers["location"] == "/profile?stale=1"
+    assert profile.load(db)["never"] == ["Villain", "Rival"]
+    assert "Not saved" in client.get("/profile?stale=1").text
     p = profile.load(db)
     assert p["characters"] == {"Monsters": ["Turtle", "Bird"], "Robots": ["Unit One"]}
     assert p["never"] == ["Villain", "Rival"] and p["notes"] == ["One.", "Two."]
