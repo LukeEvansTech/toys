@@ -21,10 +21,7 @@ HERE = Path(__file__).parent
 MAX_UPLOAD = 5_000_000
 PHOTO_UPLOAD = 25_000_000
 PHOTOS = threading.Lock()
-STALE = (
-    "Not saved: the likes changed since that page was loaded."
-    " Here they are as they are now."
-)
+STALE = "Not saved: the likes changed since that page was loaded. Here they are as they are now."
 SAVED = "Saved. The next sweep judges new listings against these lists."
 TABS = [
     ("shelf", "Collection", "/"),
