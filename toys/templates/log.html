@@ -2,7 +2,7 @@
 {% block title %}Log{% endblock %}
 {% block main %}
 <div class="page-head">
-  <p class="muted">Next sweep {{ fkp.when(next_at) }}. {{ fkp.count(counts.collection, "piece") }} in the collection, {{ fkp.count(counts.listings, "shop listing") }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
+  <p class="muted">Next sweep {{ next_at | until }} ({{ fkp.when(next_at) }}). {{ fkp.count(counts.collection, "piece", sep=true) }} in the collection, {{ fkp.count(counts.listings, "shop listing", sep=true) }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
   <form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>
 </div>
 {{ fkp.page_head("Sweeps", recent | length) }}
@@ -10,7 +10,7 @@
 <section class="panel"><ul class="plain">
   {% for r, cover in recent %}
   <li>
-    <span>{{ fkp.when(r.started) }} · {{ r.trigger }} · {% if r.alerts.startswith('failed') %}{{ fkp.badge(fk.state(r.status)[0], 'bad') }}{% else %}{{ fkp.run_badge(r.status) }}{% endif %}{% if r.alerts %} · mail: {{ r.alerts }}{% endif %}{% if r.error %} · {{ r.error }}{% endif %}</span>
+    <span>{{ fkp.when(r.started) }} · {{ r.trigger }} · {{ fkp.run_badge(r.status, tone='bad' if r.alerts.startswith('failed') else none) }}{% if r.alerts %} · mail: {{ r.alerts }}{% endif %}{% if r.error %} · {{ r.error }}{% endif %}</span>
     <span class="small">{{ cover | join(' · ') }}</span>
   </li>
   {% endfor %}

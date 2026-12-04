@@ -16,7 +16,7 @@
 {%- endmacro %}
 {% block main %}
 {% if not picks and not rest %}
-<div class="panel">{{ fkp.empty("No new listings to show yet", "A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new." ~ (" " ~ fk.count(waiting, "listing") ~ " " ~ ("is" if waiting == 1 else "are") ~ " on record from the baseline." if waiting else "")) }}</div>
+<div class="panel">{{ fkp.empty("No new listings to show yet", "A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new." ~ (" " ~ fk.count(waiting, "listing", sep=true) ~ " " ~ ("is" if waiting == 1 else "are") ~ " on record from the baseline." if waiting else "")) }}</div>
 {% endif %}
 {% if picks %}
 {{ fkp.page_head(NEW_GROUPS.picks, picks | length) }}
