@@ -168,6 +168,14 @@ def test_filters_and_paging_follow_the_pages(made, monkeypatch):
         assert bad.status_code == 400 and bad.json()["error"], path
 
 
+def test_tones_are_the_shared_words(made):
+    client, db, _ = made
+    seed(db)
+    tones = {i["tone"] for i in client.get("/api/v1/collection").json()["items"]}
+    tones.add(client.get("/api/v1/collection/P001").json()["tone"])
+    assert tones == {"warn", "plain"}
+
+
 def test_what_is_not_shown_has_no_answer(made):
     client, db, _ = made
     seed(db)

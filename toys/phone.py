@@ -64,7 +64,7 @@ def piece(i: dict) -> dict[str, Any]:
         "bought": views.bought(i),
         "paid": views.gbp(i["gbp_paid"]),
         "state": i["state"],
-        "tone": "warn" if i["group"] == "open" else "neutral",
+        "tone": "warn" if i["group"] == "open" else "plain",
         "photo": photo(i["photo"]),
     }
 

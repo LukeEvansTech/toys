@@ -19,7 +19,7 @@
       "bought": "2025-11-02",
       "paid": "£320",
       "state": "received",
-      "tone": "neutral",
+      "tone": "plain",
       "photo": "/img/s1.jpg"
     },
     {
@@ -30,7 +30,7 @@
       "bought": "No date",
       "paid": "–",
       "state": "refunded",
-      "tone": "neutral",
+      "tone": "plain",
       "photo": null
     }
   ],
