@@ -3,7 +3,7 @@
 {% macro cell(r) -%}
 <li class="cell">
   <a class="cell-link" href="/listing/{{ r.id }}">
-    <span class="cell-head"><span>{{ r.source }}</span><span class="num">{{ r.first_seen | ago }}</span></span>
+    <span class="cell-head"><span>{{ r.source }}</span><span class="num">{{ fkp.when(r.first_seen, relative=true) }}</span></span>
     <span class="ph">{% if r.photo %}<img src="/img/{{ r.photo }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">No photo</span>{% endif %}</span>
     <span class="t">{{ r.name }}</span>
     <span class="num">{{ r.price | price }}</span>
@@ -16,14 +16,14 @@
 {%- endmacro %}
 {% block main %}
 {% if not picks and not rest %}
-<div class="panel">{{ fkp.empty("No new listings to show yet", "A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new." ~ (" %d listings are on record from the baseline." % waiting if waiting else "")) }}</div>
+<div class="panel">{{ fkp.empty("No new listings to show yet", "A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new." ~ (" " ~ fk.count(waiting, "listing") ~ " " ~ ("is" if waiting == 1 else "are") ~ " on record from the baseline." if waiting else "")) }}</div>
 {% endif %}
 {% if picks %}
-<div class="page-head"><h2>{{ NEW_GROUPS.picks }}</h2><span class="small num">{{ picks | length }}</span></div>
+{{ fkp.page_head(NEW_GROUPS.picks, picks | length) }}
 <ul class="grid grid-big">{% for r in picks %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% if rest %}
-<div class="page-head"><h2>{{ NEW_GROUPS.other }}</h2><span class="small num">{{ rest | length }}</span></div>
+{{ fkp.page_head(NEW_GROUPS.other, rest | length) }}
 <ul class="grid">{% for r in rest %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% endblock %}
