@@ -95,3 +95,20 @@ def test_a_press_from_another_site_starts_nothing(made):
     assert client.post("/runs/now", headers=cross, follow_redirects=False).status_code == 403
     time.sleep(0.1)
     assert started == []
+
+
+def test_a_sweep_whose_mail_failed_reads_as_a_failure(made):
+    client, db, _ = made
+    good = runs.start(db, "schedule")
+    runs.source(db, good, "Example Shop", count=3)
+    runs.finish(db, good, alerts="sent")
+    page = client.get("/runs").text
+    assert '<span class="badge ok">Succeeded</span>' in page
+    assert '<i class="dot bad">' not in page
+    bad = runs.start(db, "schedule")
+    runs.source(db, bad, "Example Shop", count=3)
+    runs.finish(db, bad, alerts="failed: relay refused")
+    page = client.get("/runs").text
+    # The same tone as on every other page's status line: the read succeeded, the mail did not.
+    assert '<span class="badge bad">Succeeded</span>' in page
+    assert '<i class="dot bad">' in page
