@@ -1,8 +1,7 @@
 {% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ i.item }}{% endblock %}
 {% block main %}
-<p class="small"><a href="/">Collection</a></p>
-<h1 class="title">{{ i.item }}</h1>
+{{ fkp.page_head(i.item, level=1, crumbs=[("Collection", "/")]) }}
 <div class="cols">
 {% if i.photo %}<ul class="grid grid-big"><li class="cell"><a class="cell-link" href="/img/{{ i.photo }}"><span class="ph tall"><img src="/img/{{ i.photo }}" alt="{{ i.item }}"></span></a></li></ul>{% endif %}
 <section class="panel pad"><dl class="facts">
@@ -11,17 +10,17 @@
     {%- if label == 'Bought' and i.bought %}{{ fkp.day(i.bought) }}{% else %}{{ value }}{% endif %}</dd>
   {% endfor %}</dl></section>
 </div>
-{{ fkp.page_head("Deliveries", i.parcels | length) }}
+{{ fkp.page_head("Deliveries", i.parcels | length, "delivery", plural="deliveries") }}
 {% if i.parcels %}
 <section class="panel"><ul class="plain">{% for p in i.parcels %}<li><span>{{ p | parcel_line }}</span></li>{% endfor %}</ul></section>
 {% else %}
 <p class="muted">No delivery on record for this piece.</p>
 {% endif %}
 {% if i.notes %}
-<h2>Notes</h2>
+{{ fkp.page_head("Notes") }}
 <section class="panel"><ul class="plain">{% for n in i.notes %}<li>{{ n }}</li>{% endfor %}</ul></section>
 {% endif %}
-<h2>Photo</h2>
+{{ fkp.page_head("Photo") }}
 <form class="row" method="post" action="/item/{{ i.id }}/photo" enctype="multipart/form-data">
   {{ fkp.file("file", 'Replace it with' if i.photo else 'Add one', "image/*", true) }}
   <button class="btn" type="submit">Save photo</button>

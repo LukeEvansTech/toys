@@ -3,19 +3,18 @@
 {% block main %}
 <form class="stack" method="post" action="/profile">
   <input type="hidden" name="seen" value="{{ seen }}">
-  <h2>Characters you collect</h2>
-  <p class="muted">One per line or separated by commas. A new listing in a franchise below that names none of its characters is not a match.</p>
+  {{ fkp.page_head("Characters you collect", sub="One per line or separated by commas. A new listing in a franchise below that names none of its characters is not a match.") }}
   {% for name in names %}
   {{ fkp.textarea("chars:" ~ name, name, p.characters.get(name, []) | join(', '), 3,
      note=("%d owned" % owned[name]) if owned.get(name) else "", id="fk-chars-%d" % loop.index, spellcheck=false) }}
   {% endfor %}
   <div class="form-row">
     {{ fkp.text("add_franchise", "Add a franchise") }}
-    {{ fkp.text("add_characters", "Its characters") }}
+    {{ fkp.text("add_characters", "Its characters", spellcheck=false) }}
   </div>
-  <h2>Never</h2>
+  {{ fkp.page_head("Never") }}
   {{ fkp.textarea("never", "Characters you never want, whatever the franchise", p.never | join(', '), 2, spellcheck=false) }}
-  <h2>Notes for the judge</h2>
+  {{ fkp.page_head("Notes for the judge") }}
   {{ fkp.textarea("notes", "One note per line, in your own words. A note can rule out a kind of figure.", p.notes | join('\n'), 5) }}
   <div class="acts wrap"><button class="btn primary" type="submit">Save</button></div>
 </form>

@@ -1,11 +1,8 @@
 {% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block title %}Log{% endblock %}
 {% block main %}
-<div class="page-head">
-  <p class="muted">Next sweep {{ next_at | until }} ({{ fkp.when(next_at) }}). {{ fkp.count(counts.collection, "piece", sep=true) }} in the collection, {{ fkp.count(counts.listings, "shop listing", sep=true) }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}</p>
-  <form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>
-</div>
-{{ fkp.page_head("Sweeps", recent | length) }}
+{% set sub %}Next sweep {{ next_at | until }} ({{ fkp.when(next_at) }}). {{ fkp.count(counts.collection, "piece", sep=true) }} in the collection, {{ fkp.count(counts.listings, "shop listing", sep=true) }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}{% endset %}
+{% call fkp.page_head("Sweeps", recent | length, "sweep", sub=sub) %}<form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>{% endcall %}
 {% if recent %}
 <section class="panel"><ul class="plain">
   {% for r, cover in recent %}
@@ -18,8 +15,7 @@
 {% else %}
 <div class="panel">{{ fkp.empty("No sweep has run yet") }}</div>
 {% endif %}
-<h2>Load data</h2>
-<p class="muted">The collection and the likes are built outside the app. Loading a file replaces what is here.</p>
+{{ fkp.page_head("Load data", sub="The collection and the likes are built outside the app. Loading a file replaces what is here.") }}
 <form class="row" method="post" action="/import" enctype="multipart/form-data">
   {{ fkp.file("file", "File", "application/json,.json", true) }}
   {{ fkp.select("kind", "It is", [("collection", "collection.json"), ("profile", "profile.json"), ("photos", "photos.json (record id to photo link)")]) }}
