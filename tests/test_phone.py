@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from fieldkit import runs
 from toys import collection, config, phone, profile, sweep
 from toys.db import open_db
 from toys.web import create_app
@@ -58,6 +59,19 @@ def fixture(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+def fake_run(started):
+    """A sweep that takes the lock as the real one does and records only its trigger."""
+
+    def run(db, _s, trigger="schedule", **_kw):
+        with runs.only(db) as mine:
+            if not mine:
+                return False
+            started.append(trigger)
+            return 1
+
+    return run
+
+
 @pytest.fixture
 def made(tmp_path, monkeypatch):
     for name in list(os.environ):
@@ -68,7 +82,7 @@ def made(tmp_path, monkeypatch):
     s = config.load()
     db = open_db(s.common.db_path)
     started = []
-    monkeypatch.setattr(sweep, "run", lambda *a: started.append(a[2]) or 0)
+    monkeypatch.setattr(sweep, "run", fake_run(started))
     return TestClient(create_app(s, db)), db, started
 
 
@@ -248,8 +262,8 @@ def test_a_likes_write_that_is_not_allowed_or_not_readable_changes_nothing(made)
     assert profile.load(db) == before
 
 
-def test_check_the_shops_now_starts_one_sweep(made, monkeypatch):
-    client, _, started = made
+def test_check_the_shops_now_starts_one_sweep(made):
+    client, db, started = made
     got = client.post("/api/v1/sweep")
     assert (got.status_code, got.json()) == (202, {"started": True})
     for _ in range(50):  # the sweep runs on its own thread
@@ -257,8 +271,8 @@ def test_check_the_shops_now_starts_one_sweep(made, monkeypatch):
             break
         time.sleep(0.02)
     assert started == ["manual"]
-    monkeypatch.setattr(phone.runs, "busy", lambda _db: True)
-    busy = client.post("/api/v1/sweep")
+    with runs.only(db):  # a sweep the Runs page, the schedule or a command started
+        busy = client.post("/api/v1/sweep")
     assert busy.status_code == 422 and busy.json() == {"error": "A sweep is already running."}
     assert started == ["manual"]
 

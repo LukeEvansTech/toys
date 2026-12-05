@@ -117,7 +117,7 @@ def test_a_backlog_verdict_on_a_listing_changed_meanwhile_is_not_kept(env, monke
 def test_nothing_else_sweeps_while_a_sweep_holds_the_lock(env):
     s, db, _ = env
     with runs.only(db):  # the scheduled sweep, or a command run by hand in another process
-        assert sweep.run(db, s) == 0
+        assert sweep.run(db, s) is False
         assert sweep.backlog(db, s, 80) == "backlog: failed: a sweep is running"
     assert sweep.run(db, s) > 0
 
@@ -652,7 +652,7 @@ def test_pages_health_and_metrics(env):
     shown = db.one("SELECT id FROM listings WHERE key = '3'")["id"]
     assert "Open at Shop" in client.get(f"/listing/{shown}").text
     assert (
-        "Item 3" in client.get("/mail").text and "Shop: ok, 3 listings" in client.get("/log").text
+        "Item 3" in client.get("/mail").text and "Shop: ok, 3 listings" in client.get("/runs").text
     )
     assert client.get("/health").json()["ok"] is True
     body = client.get("/metrics").text
@@ -667,7 +667,7 @@ def test_a_missing_item_page_names_where_to_go_instead(env):
     for path, said, label, href in (
         ("/item/T404", "Piece not found.", "Open the Collection", "/"),
         ("/listing/999999", "Listing not found.", "Open New", "/new"),
-        ("/mail", "No email on record.", "Open the Log", "/log"),
+        ("/mail", "No email on record.", "Open Runs", "/runs"),
     ):
         got = client.get(path, headers=html)
         assert got.status_code == 404 and said in got.text, path

@@ -28,7 +28,7 @@ TABS = [
     ("orders", "On order", "/orders"),
     ("new", "New", "/new"),
     ("profile", "Likes", "/profile"),
-    ("log", "Log", "/log"),
+    ("runs", "Runs", "/runs"),
 ]
 
 
@@ -64,22 +64,23 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         failed = last is not None and (last["alerts"] or "").startswith("failed")
         return pages.run_item(
             last,
-            sweep.BUSY.is_set(),
+            runs.busy(db),
             "Shops checked",
             "Sweeping now",
             "Shops not checked yet",
             tone="bad" if failed else None,
         )
 
-    def page(request: Request, name: str, nav: str, **ctx):
-        base = {
+    def base(nav: str) -> dict:
+        return {
             "nav": nav,
             "version": s.common.version,
-            "running": sweep.BUSY.is_set(),
             "sweep_item": sweep_item(),
             "counts": {"orders": len(collection.find(db, show="open")) or None},
         }
-        return tpl.TemplateResponse(request, name, base | ctx)
+
+    def page(request: Request, name: str, nav: str, **ctx):
+        return tpl.TemplateResponse(request, name, base(nav) | ctx)
 
     @app.get("/", response_class=HTMLResponse)
     def shelf(request: Request, show: str = "", franchise: str = "", vendor: str = "", q: str = ""):
@@ -180,21 +181,37 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             raise HTTPException(400, str(e)) from e
         return RedirectResponse("/profile?saved=1", status_code=303)
 
-    @app.get("/log", response_class=HTMLResponse)
-    def log_page(request: Request):
-        recent = db.all("SELECT * FROM runs ORDER BY id DESC LIMIT 30")
-        return page(
-            request,
-            "log.html",
-            "log",
-            recent=[(r, runs.coverage(db, r["id"])) for r in recent],
-            next_at=scheduler.next_time(s.schedule, s.common.timezone),
-            last_mail=sweep.last_mail(db),
-            counts={
+    def runs_context(_request: Request) -> dict:
+        return base("runs") | {
+            "last_mail": sweep.last_mail(db),
+            "stored": {
                 "collection": db.one("SELECT COUNT(*) n FROM collection")["n"],
                 "listings": db.one("SELECT COUNT(*) n FROM listings")["n"],
             },
-        )
+        }
+
+    pages.runs_page(
+        app,
+        tpl,
+        db=db,
+        # The mail's outcome, as the old Log showed it beside each sweep.
+        columns=[("Mail", lambda r: r["alerts"] or "")],
+        schedule=s.schedule,
+        tz=s.common.timezone,
+        template="runs.html",
+        context=runs_context,
+    )
+
+    @app.get("/log")
+    def old_log(request: Request):
+        query = request.url.query
+        return RedirectResponse("/runs" + (f"?{query}" if query else ""), status_code=301)
+
+    def start(trigger: str) -> bool | str:
+        """Run now, from the page and the phone: the sweep takes the lock itself."""
+        return runs.begin(db, lambda t: bool(sweep.run(db, s, t)), trigger)
+
+    pages.run_now(app, start=start)
 
     def fetch_photos():
         """Fetch the photos still owed, one at a time: a load of links returns at once."""
@@ -227,7 +244,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     def last_mail():
         m = sweep.last_mail(db)
         if not m:
-            raise pages.not_found("No email on record", "Open the Log", "/log")
+            raise pages.not_found("No email on record", "Open Runs", "/runs")
         return HTMLResponse(m["html"])
 
     @app.post("/import")
@@ -250,15 +267,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
                 raise ValueError("unknown kind")
         except ValueError as e:  # JSONDecodeError is one
             raise HTTPException(400, f"not loaded: {type(e).__name__}") from e
-        return RedirectResponse("/log", status_code=303)
-
-    def start_sweep() -> None:
-        threading.Thread(target=sweep.run, args=(db, s, "manual"), daemon=True).start()
-
-    @app.post("/sweep")
-    def sweep_now():
-        start_sweep()
-        return RedirectResponse("/log", status_code=303)
+        return RedirectResponse("/runs", status_code=303)
 
     @app.get("/img/{name}")
     def img(name: str):
@@ -285,7 +294,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         },
     )
 
-    phone.mount(app, db, s, start_sweep, delivered)
+    phone.mount(app, db, s, start, delivered)
 
     if start_scheduler:
         # Photos owed from a load that a restart cut short.
