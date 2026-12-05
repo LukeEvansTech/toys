@@ -116,7 +116,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     def item(request: Request, item_id: str):
         found = [i for i in collection.find(db) if i["id"] == item_id]
         if not found:
-            raise HTTPException(404)
+            raise pages.not_found("Piece not found", "Open the Collection", "/")
         return page(request, "item.html", "shelf", i=found[0], facts=views.piece_facts(found[0]))
 
     @app.get("/new", response_class=HTMLResponse)
@@ -135,7 +135,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     def listing(request: Request, listing_id: int):
         shown = views.listing(db, s, listing_id)
         if shown is None:
-            raise HTTPException(404)
+            raise pages.not_found("Listing not found", "Open New", "/new")
         return page(request, "listing.html", "new", **shown)
 
     @app.get("/profile", response_class=HTMLResponse)
@@ -225,7 +225,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     def last_mail():
         m = sweep.last_mail(db)
         if not m:
-            raise HTTPException(404)
+            raise pages.not_found("No email on record", "Open the Log", "/log")
         return HTMLResponse(m["html"])
 
     @app.post("/import")
