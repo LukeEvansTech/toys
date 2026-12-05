@@ -5,9 +5,9 @@
       "item": "Gull diorama",
       "line": "Example Works · Sky Pirates",
       "seller": "Sample Figures",
-      "bought": "2025-12-20",
+      "bought": "Sat 20 Dec 2025",
       "paid": "£145.50",
-      "state": "chase: no dispatch date",
+      "state": "Chase: no dispatch date",
       "tone": "warn",
       "photo": "/img/s2.jpg"
     },
@@ -16,9 +16,9 @@
       "item": "Captain Wren 1/6 statue",
       "line": "Example Works · Sky Pirates",
       "seller": "Example Collectibles",
-      "bought": "2025-11-02",
+      "bought": "Sun 2 Nov 2025",
       "paid": "£320",
-      "state": "received",
+      "state": "Received",
       "tone": "plain",
       "photo": "/img/s1.jpg"
     },
@@ -29,7 +29,7 @@
       "seller": "Seller not known",
       "bought": "No date",
       "paid": "–",
-      "state": "refunded",
+      "state": "Refunded",
       "tone": "plain",
       "photo": null
     }

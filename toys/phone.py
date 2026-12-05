@@ -55,15 +55,15 @@ def card(r: dict) -> dict[str, Any]:
     }
 
 
-def piece(i: dict) -> dict[str, Any]:
+def piece(i: dict, tz: str = "UTC") -> dict[str, Any]:
     return {
         "id": i["id"],
         "item": i["item"],
         "line": views.maker_line(i),
         "seller": views.seller(i),
-        "bought": views.bought(i),
+        "bought": views.bought(i, tz),
         "paid": views.gbp(i["gbp_paid"]),
-        "state": i["state"],
+        "state": views.state_word(i["state"]),
         "tone": "warn" if i["group"] == "open" else "plain",
         "photo": photo(i["photo"]),
     }
@@ -164,7 +164,10 @@ def mount(  # pylint: disable=too-many-locals
         request: Request, show: str = "", franchise: str = "", vendor: str = "", q: str = ""
     ) -> dict[str, Any]:
         page = api.page_number(request)
-        return window(collection.find(db, show, franchise, vendor, q.strip()), page, piece)
+        tz = s.common.timezone
+        return window(
+            collection.find(db, show, franchise, vendor, q.strip()), page, lambda i: piece(i, tz)
+        )
 
     @app.get("/api/v1/collection/{piece_id}")
     def one_piece(piece_id: str) -> dict[str, Any]:
@@ -172,8 +175,9 @@ def mount(  # pylint: disable=too-many-locals
         if not found:
             raise api.Problem(404, "No piece by that record id.")
         i = found[0]
-        return piece(i) | {
-            "facts": [{"label": k, "value": v} for k, v, _ in views.piece_facts(i)],
+        tz = s.common.timezone
+        return piece(i, tz) | {
+            "facts": [{"label": k, "value": v} for k, v, _ in views.piece_facts(i, tz)],
             "parcels": [views.parcel_line(p) for p in i["parcels"]],
             "notes": i["notes"],
         }

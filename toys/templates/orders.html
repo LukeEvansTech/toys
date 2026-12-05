@@ -11,8 +11,8 @@
 </div>
 {% for state, items in by_state.items() %}
 <section class="panel">
-  {{ fkp.panel_head(state, items | length) }}
-  <div class="scroll" tabindex="0" role="region" aria-label="{{ state }}">
+  {{ fkp.panel_head(state | state_word, items | length) }}
+  <div class="scroll" tabindex="0" role="region" aria-label="{{ state | state_word }}">
     <table>
       <thead><tr><th>Record</th><th>Item</th><th>Seller</th><th class="r">Paid</th><th>State</th></tr></thead>
       <tbody>{% for i in items %}{{ row(i) }}{% endfor %}</tbody>
