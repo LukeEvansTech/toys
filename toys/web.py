@@ -58,17 +58,19 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     pages.register(tpl.env, "toys", TABS, tz=s.common.timezone)
     pages.errors(app, tpl, version=s.common.version)
 
+    def mail_tone(row) -> str | None:
+        """A sweep whose mail failed is a failure to the owner, whatever it read."""
+        return "bad" if row is not None and (row["alerts"] or "").startswith("failed") else None
+
     def sweep_item() -> tuple[str, str]:
         last = db.one("SELECT * FROM runs WHERE finished IS NOT NULL ORDER BY id DESC")
-        # A sweep whose mail failed is a failure to the owner, whatever it read.
-        failed = last is not None and (last["alerts"] or "").startswith("failed")
         return pages.run_item(
             last,
             runs.busy(db),
             "Shops checked",
             "Sweeping now",
             "Shops not checked yet",
-            tone="bad" if failed else None,
+            tone=mail_tone(last),
         )
 
     def base(nav: str) -> dict:
@@ -198,6 +200,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         columns=[("Mail", lambda r: r["alerts"] or "")],
         schedule=s.schedule,
         tz=s.common.timezone,
+        tone=mail_tone,
         template="runs.html",
         context=runs_context,
     )
