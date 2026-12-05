@@ -37,6 +37,10 @@ python -m toys serve
 ```
 
 Settings are `TOYS_*` environment variables (`toys/config.py` and fieldkit's `Common`).
+The pages answer only to the host of `TOYS_PUBLIC_URL`, the names in `TOYS_ALLOWED_HOSTS`
+(comma-separated) and localhost; with neither set any host is answered and a warning is logged.
+`/health` and `/metrics` answer under any host. A write a browser says came from another site is
+refused; a request with no browser headers (the phone app, a script) is not.
 Without `TOYS_LLM_URL` nothing is judged, so nothing is shown. The shops without a product feed
 need the `obscura` binary on `PATH`.
 

@@ -34,6 +34,8 @@ def item(key, name=None):
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("TOYS_DATA", str(tmp_path))
     monkeypatch.setenv("TOYS_PUBLIC_URL", "https://toys.example.test")
+    # The public URL turns the host check on; the test client calls itself "testserver".
+    monkeypatch.setenv("TOYS_ALLOWED_HOSTS", "testserver")
     monkeypatch.setenv("TOYS_SMTP_HOST", "smtp.example.test")
     monkeypatch.setenv("TOYS_MAIL_FROM", "noreply@example.test")
     monkeypatch.setenv("TOYS_MAIL_TO", "me@example.test")
