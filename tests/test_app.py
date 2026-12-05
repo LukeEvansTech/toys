@@ -660,14 +660,27 @@ def test_pages_health_and_metrics(env):
     assert client.get("/img/..%2Ftoys.db").status_code == 404
 
 
+def test_a_missing_item_page_names_where_to_go_instead(env):
+    s, db, _ = env
+    client = TestClient(create_app(s, db))
+    html = {"accept": "text/html"}
+    for path, said, label, href in (
+        ("/item/T404", "Piece not found.", "Open the Collection", "/"),
+        ("/listing/999999", "Listing not found.", "Open New", "/new"),
+        ("/mail", "No email on record.", "Open the Log", "/log"),
+    ):
+        got = client.get(path, headers=html)
+        assert got.status_code == 404 and said in got.text, path
+        assert label in got.text and f'href="{href}"' in got.text, path
+
+
 def test_a_browser_gets_the_shared_not_found_page_and_the_api_keeps_json(env):
     s, db, _ = env
     client = TestClient(create_app(s, db))
     html = {"accept": "text/html"}
-    for path in ("/no-such-page", "/item/T404"):
-        got = client.get(path, headers=html)
-        assert got.status_code == 404 and "Page not found" in got.text, path
-        assert 'href="/"' in got.text and "Back to Toys" in got.text
+    got = client.get("/no-such-page", headers=html)
+    assert got.status_code == 404 and "Page not found" in got.text
+    assert 'href="/"' in got.text and "Back to Toys" in got.text
     api = client.get("/api/v1/no-such-thing", headers=html)
     assert api.status_code == 404 and set(api.json()) == {"error"}
     assert client.get("/no-such-page").headers["content-type"].startswith("application/json")
