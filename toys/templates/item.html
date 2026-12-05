@@ -5,7 +5,7 @@
 <div class="cols">
 {% if i.photo %}<ul class="grid grid-big"><li class="cell"><a class="cell-link" href="/img/{{ i.photo }}"><span class="ph tall"><img src="/img/{{ i.photo }}" alt="{{ i.item }}"></span></a></li></ul>{% endif %}
 <section class="panel pad"><dl class="facts">
-  <dt>State</dt><dd>{% if i.group == 'open' %}{{ fkp.badge(i.state, 'warn') }}{% else %}{{ i.state }}{% endif %}</dd>
+  <dt>State</dt><dd>{% if i.group == 'open' %}{{ fkp.badge(i.state | state_word, 'warn') }}{% else %}{{ i.state | state_word }}{% endif %}</dd>
   {% for label, value, number in facts %}<dt>{{ label }}</dt><dd{% if number %} class="num"{% endif %}>
     {%- if label == 'Bought' and i.bought %}{{ fkp.day(i.bought) }}{% else %}{{ value }}{% endif %}</dd>
   {% endfor %}</dl></section>

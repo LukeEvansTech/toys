@@ -51,6 +51,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         price=views.price,
         maker_line=views.maker_line,
         seller=views.seller,
+        state_word=views.state_word,
         parcel_line=views.parcel_line,
     )
     tpl.env.globals.update(NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS)
@@ -117,7 +118,8 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         found = [i for i in collection.find(db) if i["id"] == item_id]
         if not found:
             raise pages.not_found("Piece not found", "Open the Collection", "/")
-        return page(request, "item.html", "shelf", i=found[0], facts=views.piece_facts(found[0]))
+        facts = views.piece_facts(found[0], s.common.timezone)
+        return page(request, "item.html", "shelf", i=found[0], facts=facts)
 
     @app.get("/new", response_class=HTMLResponse)
     def new(request: Request):

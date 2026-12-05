@@ -272,3 +272,16 @@ def test_pages_still_render_after_the_shared_reads(made):
     assert "£145.50 (185.00 USD)" in item and "Box 1" not in item and "No reference" in item
     assert "Box 1 · Example Post · delivered" in client.get("/item/P001").text
     assert "No price shown" in client.get("/new").text
+
+
+def test_a_piece_is_worded_as_its_page_words_it(made):
+    client, db, _ = made
+    seed(db)
+    p = client.get("/api/v1/collection/P002").json()
+    assert p["bought"] == "Sat 20 Dec 2025"
+    assert p["state"] == "Chase: no dispatch date"
+    assert {"label": "Bought", "value": "Sat 20 Dec 2025"} in p["facts"]
+    page = client.get("/item/P002").text
+    assert "Sat 20 Dec 2025" in page and "Chase: no dispatch date" in page
+    shelf = client.get("/").text
+    assert "Chase: no dispatch date" in shelf and "chase: no dispatch date" not in shelf

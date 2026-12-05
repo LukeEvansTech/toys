@@ -8,7 +8,7 @@
     <span class="small">{{ i | maker_line }}</span>
     <span class="small">{{ i | seller }}</span>
     <span class="num">{{ i.gbp_paid | gbp }}</span>
-    <span class="small">{{ i.state }}</span>
+    <span class="small">{{ i.state | state_word }}</span>
   </a>
 </li>
 {%- endmacro %}

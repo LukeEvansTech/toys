@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 
+from fieldkit import pages
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 
@@ -52,8 +53,13 @@ def seller(i: dict) -> str:
     return i["vendor"] or "Seller not known"
 
 
-def bought(i: dict) -> str:
-    return i["bought"] or "No date"
+def bought(i: dict, tz: str = "UTC") -> str:
+    return pages.day(i["bought"], tz) if i["bought"] else "No date"
+
+
+def state_word(state: str) -> str:
+    """A piece's stored state as shown: the dataset's words, with a capital."""
+    return state[:1].upper() + state[1:]
 
 
 def parcel_line(p: dict) -> str:
@@ -122,7 +128,7 @@ def paid(items: list[dict]) -> tuple[str, str]:
     return gbp(sum(i["gbp_paid"] or 0 for i in items)), note
 
 
-def piece_facts(i: dict) -> list[tuple[str, str, bool]]:
+def piece_facts(i: dict, tz: str = "UTC") -> list[tuple[str, str, bool]]:
     """A piece's facts after its state: (label, value, whether the value is a number)."""
     cost = gbp(i["gbp_paid"])
     if i["amount"] and i["currency"] and i["currency"] != "GBP":
@@ -133,7 +139,7 @@ def piece_facts(i: dict) -> list[tuple[str, str, bool]]:
         ("Franchise", i["franchise"] or "Not set", False),
         ("Seller", i["vendor"] or "Not known", False),
         ("Order", i["order_ref"] or "No reference", True),
-        ("Bought", bought(i), True),
+        ("Bought", bought(i, tz), True),
         ("Paid", cost, True),
         ("Seller says", i["seller_status"] or "Nothing on record", False),
         ("Kind", i["kind"] or "Not set", False),

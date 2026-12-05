@@ -13,6 +13,6 @@
     <small class="small">{{ fkp.day(i.bought) if i.bought else 'No date' }}</small>
   </td>
   <td class="r num" data-label="Paid">{{ i.gbp_paid | gbp }}</td>
-  <td data-label="State">{% if i.group == 'open' %}{{ fkp.badge(i.state, 'warn') }}{% else %}{{ i.state }}{% endif %}</td>
+  <td data-label="State">{% if i.group == 'open' %}{{ fkp.badge(i.state | state_word, 'warn') }}{% else %}{{ i.state | state_word }}{% endif %}</td>
 </tr>
 {%- endmacro %}
