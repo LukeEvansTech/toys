@@ -20,7 +20,7 @@ click==8.5.1
     # via
     #   apprise
     #   uvicorn
-fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.24.2
+fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.26.1
     # via -r requirements.in
 croniter==7.0.0
     # via fieldkit
