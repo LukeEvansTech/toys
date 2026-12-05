@@ -46,6 +46,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     )
     tpl.env.globals.update(NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS)
     pages.register(tpl.env, "toys", TABS, tz=s.common.timezone)
+    pages.errors(app, tpl, version=s.common.version)
 
     def sweep_item() -> tuple[str, str]:
         last = db.one("SELECT * FROM runs WHERE finished IS NOT NULL ORDER BY id DESC")

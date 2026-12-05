@@ -1,9 +1,7 @@
 {% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ r.name }}{% endblock %}
 {% block main %}
-<p class="small"><a href="/new">New</a></p>
-<h1 class="title">{{ r.name }}</h1>
-<div class="acts wrap"><span class="num title">{{ r.price | price }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a></div>
+{% call fkp.page_head(r.name, level=1, crumbs=[("New", "/new"), (r.name, "")]) %}<span class="num title">{{ r.price | price }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a>{% endcall %}
 {% if r.reason %}<p>{{ r.reason }}</p>{% endif %}
 {% if shops | length > 1 %}
 <section class="panel">
@@ -21,7 +19,7 @@
 <div class="panel">{{ fkp.empty("No photos", NO_PHOTOS) }}</div>
 {% endif %}
 {% if text %}
-<h2>What the shop says</h2>
+{{ fkp.page_head("What the shop says") }}
 <div class="prose">{% for line in text.splitlines() if line.strip() %}<p>{{ line }}</p>{% endfor %}</div>
 {% endif %}
 {% if tags %}<p class="muted">{{ tags | join(' · ') }}</p>{% endif %}

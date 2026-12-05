@@ -658,6 +658,19 @@ def test_pages_health_and_metrics(env):
     assert client.get("/img/..%2Ftoys.db").status_code == 404
 
 
+def test_a_browser_gets_the_shared_not_found_page_and_the_api_keeps_json(env):
+    s, db, _ = env
+    client = TestClient(create_app(s, db))
+    html = {"accept": "text/html"}
+    for path in ("/no-such-page", "/item/T404"):
+        got = client.get(path, headers=html)
+        assert got.status_code == 404 and "Page not found" in got.text, path
+        assert 'href="/"' in got.text and "Back to Toys" in got.text
+    api = client.get("/api/v1/no-such-thing", headers=html)
+    assert api.status_code == 404 and set(api.json()) == {"error"}
+    assert client.get("/no-such-page").headers["content-type"].startswith("application/json")
+
+
 def test_pages_mail_and_alert_follow_the_shared_design(env, monkeypatch):
     s, db, state = env
     alerts = []
