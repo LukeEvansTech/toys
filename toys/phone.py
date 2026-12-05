@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from fieldkit import api, runs, scheduler
+from fieldkit import api, scheduler
 from fieldkit.db import DB
 from pydantic import BaseModel
 
@@ -99,7 +99,7 @@ def likes(db: DB) -> dict[str, Any]:
 
 
 def mount(  # pylint: disable=too-many-locals
-    app: FastAPI, db: DB, s: Settings, start_sweep: Callable[[], None], delivered: str
+    app: FastAPI, db: DB, s: Settings, start: Callable[[str], bool | str], delivered: str
 ) -> None:
     api.mount(
         app,
@@ -204,8 +204,10 @@ def mount(  # pylint: disable=too-many-locals
 
     @app.post("/api/v1/sweep")
     def sweep_now() -> JSONResponse:
-        # The lock decides; this only spares a second request a thread that would find it held.
-        if runs.busy(db):
+        # The same start as the Runs page's button, so the two cannot start two sweeps.
+        got = start("manual")
+        if got == "failed":
+            raise api.Problem(500, "The sweep stopped with an error.")
+        if got is not True:
             raise api.Problem(422, "A sweep is already running.")
-        start_sweep()
         return JSONResponse({"started": True}, status_code=202)

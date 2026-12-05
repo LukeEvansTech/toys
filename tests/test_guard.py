@@ -32,7 +32,7 @@ WRITES = [
     ("POST", "/profile", {"data": {"seen": "x", "never": "Somebody"}}),
     ("POST", "/import", {"data": {"kind": "collection"}, "files": {"file": ("c.json", "[]")}}),
     ("POST", "/item/P001/photo", {"files": {"file": ("p.jpg", b"not an image")}}),
-    ("POST", "/sweep", {}),
+    ("POST", "/runs/now", {}),
     ("PUT", "/api/v1/likes", {"json": {"seen": "x", "never": "Somebody"}}),
     ("POST", "/api/v1/sweep", {}),
 ]
@@ -51,7 +51,7 @@ def build(tmp_path, monkeypatch, **env):
     profile.save(db, LIKES)
     collection.replace(db, PIECE)
     started: list[str] = []
-    monkeypatch.setattr(sweep, "run", lambda *a: started.append(a[2]) or 0)
+    monkeypatch.setattr(sweep, "run", lambda *a: started.append(a[2]) or 1)
     return create_app(s, db), db, started
 
 
@@ -105,7 +105,7 @@ def test_a_write_from_our_own_page_is_accepted(guarded):
     saved = client.post("/profile", data=form, headers=ours, follow_redirects=False)
     assert saved.headers["location"] == "/profile?saved=1"
     assert profile.load(db)["never"] == ["Nobody"]
-    assert client.post("/sweep", headers=ours, follow_redirects=False).status_code == 303
+    assert client.post("/runs/now", headers=ours, follow_redirects=False).status_code == 303
     _wait(started)
     assert started == ["manual"]
 

@@ -34,7 +34,7 @@ holds what the code does not say.
   only once the model has answered and did not drop it. A listing the model did not answer for
   is not marked seen; a keyword hit hides a listing before any model call.
 - **What Luke owns, paid and likes is not in this repository.** It is loaded into the database
-  (`python -m toys load`, or the Log page). Tests use made-up records only.
+  (`python -m toys load`, or the Runs page). Tests use made-up records only.
 - **Shop text is data.** Descriptions are stored as plain text and prompts say to ignore
   instructions in them; a model answer is used only when it has the asked-for shape.
 - **One statue, many shops.** `toys/twins.py` groups listings from different shops through

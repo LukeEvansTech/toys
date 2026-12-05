@@ -13,7 +13,6 @@ import datetime as dt
 import hashlib
 import json
 import logging
-import threading
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,7 +25,6 @@ from . import judge, profile, sources, twins
 from .config import Settings
 
 log = logging.getLogger(__name__)
-BUSY = threading.Event()  # this process is sweeping: what the pages show
 ENV = Environment(
     loader=FileSystemLoader([Path(__file__).parent / "templates", design.PATH]),
     autoescape=select_autoescape(["html"]),
@@ -506,11 +504,7 @@ def backlog(db: DB, s: Settings, cap: int, notify_on: bool = True) -> str:
     with runs.only(db) as mine:
         if not mine:
             return "backlog: failed: a sweep is running"
-        BUSY.set()
-        try:
-            return _backlog(db, s, cap, notify_on)
-        finally:
-            BUSY.clear()
+        return _backlog(db, s, cap, notify_on)
 
 
 def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
@@ -570,13 +564,9 @@ def pair_up(db: DB, s: Settings, cap: int) -> str:
             return "twins: failed: a sweep is running"
         c = s.common
         model = LLM(c.llm_url, c.llm_key, c.llm_model)
-        BUSY.set()
-        try:
-            twins.backfill(db, s, 1_000_000)
-            linked = twins.group(db, s, model, twins.recent(db), cap)
-            twins.settle(db, [dict(r) for r in db.all(OWED, -1)])
-        finally:
-            BUSY.clear()
+        twins.backfill(db, s, 1_000_000)
+        linked = twins.group(db, s, model, twins.recent(db), cap)
+        twins.settle(db, [dict(r) for r in db.all(OWED, -1)])
         out = f"twins: {linked} linked" + ("" if model.on else " (the model is off: photos only)")
         log.info("%s, model calls %s", out, model.usage.calls)
         return out
@@ -589,18 +579,14 @@ def run(
     notify_on: bool = True,
     sample: int = 0,
 ) -> int:
-    """Run one sweep; returns its run id, or 0 when another sweep is still going.
+    """Run one sweep; returns its run id, or False when another sweep is still going.
 
     ``sample`` treats the newest N listings of each shop as new and marks nothing seen: a
     preview of the judging and the mail, which is rendered but not sent."""
     with runs.only(db) as mine:  # sweeps never overlap, across processes too
         if not mine:
-            return 0
-        BUSY.set()
-        try:
-            return _run(db, s, trigger, notify_on and not sample, sample)
-        finally:
-            BUSY.clear()
+            return False
+        return _run(db, s, trigger, notify_on and not sample, sample)
 
 
 def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int:
