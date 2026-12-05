@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block title %}Log{% endblock %}
 {% block main %}
-{% set sub %}Next sweep {{ fkp.when(next_at, relative=true, future=true) }}. {{ fkp.count(counts.collection, "piece", sep=true) }} in the collection, {{ fkp.count(counts.listings, "shop listing", sep=true) }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}{% endset %}
-{% call fkp.page_head("Sweeps", recent | length, sub=sub) %}<form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>{% endcall %}
+{% set sub %}Next sweep {{ next_at | until }} ({{ fkp.when(next_at) }}). {{ fkp.count(counts.collection, "piece", sep=true) }} in the collection, {{ fkp.count(counts.listings, "shop listing", sep=true) }} on record.{% if last_mail %} <a href="/mail">Last email{{ '' if last_mail.sent else ' (preview, not sent)' }}</a>.{% endif %}{% endset %}
+{% call fkp.page_head("Sweeps", recent | length, "sweep", sub=sub) %}<form method="post" action="/sweep"><button class="btn" type="submit" {{ 'disabled' if running }}>Check the shops now</button></form>{% endcall %}
 {% if recent %}
 <section class="panel"><ul class="plain">
   {% for r, cover in recent %}

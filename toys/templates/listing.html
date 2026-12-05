@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
 {% block title %}{{ r.name }}{% endblock %}
 {% block main %}
-{% call fkp.page_head(r.name, level=1, crumbs=[("New", "/new"), (r.name, "")]) %}<span class="num title">{{ r.price | price }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a>{% endcall %}
+{% call fkp.page_head(r.name, level=1, crumbs=[("New", "/new")]) %}<span class="num title">{{ r.price | price }}</span> <a class="btn primary" href="{{ r.url }}" rel="noopener noreferrer">Open at {{ r.source }}</a>{% endcall %}
 {% if r.reason %}<p>{{ r.reason }}</p>{% endif %}
 {% if shops | length > 1 %}
 <section class="panel">
