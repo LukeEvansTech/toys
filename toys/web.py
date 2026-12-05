@@ -7,10 +7,10 @@ import json
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fieldkit import design, images, metrics, pages, runs, scheduler
+from fieldkit import design, guard, images, metrics, pages, runs, scheduler
 from fieldkit.db import DB
 
 from . import collection, phone, profile, sweep, views
@@ -34,7 +34,16 @@ TABS = [
 
 def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = opened or open_db(s.common.db_path)
-    app = FastAPI(title="toys", docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="toys",
+        docs_url=None,
+        redoc_url=None,
+        # No login here, so no CSRF cookie: a write another site made the browser send is refused.
+        dependencies=[Depends(guard.same_origin)],
+    )
+    hosts = guard.allowed_hosts(s.allowed_hosts, s.common.public_url)
+    guard.warn_if_open(hosts, setting="TOYS_ALLOWED_HOSTS")
+    app.add_middleware(guard.HostGuard, hosts=hosts)
     design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
     tpl.env.filters.update(

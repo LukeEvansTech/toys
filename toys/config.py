@@ -17,6 +17,9 @@ class Settings:
     judge_cap: int
     # Most "same statue?" questions the model is asked in one sweep or one `twins` run.
     twin_cap: int
+    # Names the pages answer to besides the public URL's, comma-separated. With neither set,
+    # any Host is answered.
+    allowed_hosts: str
 
     @property
     def img_dir(self) -> Path:
@@ -29,6 +32,7 @@ def load() -> Settings:
         schedule=env_str("TOYS_SCHEDULE", "0 7 * * *"),
         judge_cap=env_int("TOYS_JUDGE_CAP", 80),
         twin_cap=env_int("TOYS_TWIN_CAP", 40),
+        allowed_hosts=env_str("TOYS_ALLOWED_HOSTS"),
     )
     s.img_dir.mkdir(parents=True, exist_ok=True)
     return s
