@@ -862,18 +862,35 @@ def test_a_listing_with_no_photo_is_not_asked_about(pairs, monkeypatch):
     assert state["questions"] == []
 
 
-def test_a_listing_that_joins_a_statue_already_mailed_is_not_mailed_again(pairs):
+def test_a_pick_at_a_new_shop_for_a_statue_mailed_days_ago_is_mailed_as_a_pick(pairs):
     s, db, state = pairs
     state["shops"]["FNC"].pop()
-    sweep.run(db, s)
+    sweep.run(db, s)  # day 1: the Kaioland listing alone, mailed as a pick
     assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    first = db.one("SELECT mailed FROM listings WHERE key = 'k'")["mailed"]
+    state["today"] += dt.timedelta(days=3)
     state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
-    sweep.run(db, s)
-    assert len(state["sent"]) == 1  # not announced again
-    assert db.one("SELECT mailed FROM listings WHERE key = 'f'")["mailed"]  # nor owed for ever
+    sweep.run(db, s)  # day 4: FNC lists the same statue, linked as its twin
+    k, f = (db.one("SELECT * FROM listings WHERE key = ?", x) for x in ("k", "f"))
+    assert f["twin_of"] == k["id"]
+    assert subjects(state)[1:] == ["Toys: 1 for you, 0 other new"]
+    html = mailed(db)
+    assert "Open at FNC" in html and "\u00a3389.00" in html and html.count("Singularity") == 1
+    assert f["mailed"] and k["mailed"] == first  # B marked; A keeps its first date
     assert db.all(sweep.OWED, -1) == []
+    sweep.run(db, s)
+    assert len(state["sent"]) == 2  # nothing mailed twice
     page = TestClient(create_app(s, db)).get("/new").text
     assert page.count('class="cell"') == 1 and "\u00a3389.00" in page
+
+
+def test_two_listings_of_one_statue_new_the_same_day_are_one_card_naming_the_other(pairs):
+    s, db, state = pairs
+    sweep.run(db, s)  # both new in this sweep, linked, one card in one mail
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    rows = [dict(db.one("SELECT * FROM listings WHERE key = ?", x)) for x in ("k", "f")]
+    out = twins.settle(db, rows)
+    assert [r["key"] for r in out] == ["k"] and out[0]["also"] == [("FNC", "f")]
 
 
 def test_a_dropped_member_is_not_shown_through_its_group(pairs):
@@ -1000,7 +1017,8 @@ def test_a_statue_the_latest_read_no_longer_shows_still_matches_a_new_listing(pa
     db.run("UPDATE listings SET last_seen = '2020-01-01 00:00:00' WHERE key = 'k'")
     state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
     sweep.run(db, s)
-    assert len(state["sent"]) == 1  # not announced again
+    assert len(state["sent"]) == 2  # the new shop's listing is news; its card lists both
+    assert "https://Kaioland.example/k" in mailed(db) and "Open at FNC" in mailed(db)
     page = TestClient(create_app(s, db)).get("/new").text
     assert "\u00a3420.00" in page and "\u00a3389.00" in page
     assert "https://Kaioland.example/k" in page
@@ -1175,7 +1193,7 @@ def test_a_link_the_model_confirmed_survives_the_picture_becoming_a_placeholder(
     assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1
 
 
-def test_a_mailed_listing_renamed_as_its_twin_appears_is_not_announced_again(pairs):
+def test_a_mailed_listing_renamed_as_its_twin_appears_is_not_announced_again_itself(pairs):
     s, db, state = pairs
     state["art"] = {"f.png": "k.png"}
     state["shops"]["FNC"].pop()
@@ -1184,7 +1202,8 @@ def test_a_mailed_listing_renamed_as_its_twin_appears_is_not_announced_again(pai
     state["shops"]["Kaioland"][-1] = ("k", KAIO + " (restock)", "\u00a3420.00")  # renamed
     state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
     sweep.run(db, s)
-    assert len(state["sent"]) == 1
+    assert subjects(state) == ["Toys: 1 for you, 0 other new"] * 2  # the new shop is news
+    assert "Open at FNC" in mailed(db)
     page = TestClient(create_app(s, db)).get("/new").text
     card = next(c for c in page.split('<li class="cell">') if "Singularity" in c)
     assert "\u00a3420.00" in card and "\u00a3389.00" in card
