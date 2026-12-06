@@ -423,7 +423,10 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
         db.put(LAST_MAIL, saved | {"at": runs.now(), "sent": True})
         stamp = runs.now()
         for listing_id in owned:
-            db.run("UPDATE listings SET mailed = ? WHERE id = ?", stamp, listing_id)
+            # A shop of the statue mailed before keeps the date it was first mailed.
+            db.run(
+                "UPDATE listings SET mailed = ? WHERE id = ? AND mailed IS NULL", stamp, listing_id
+            )
         if picks:
             path = c.link(f"/listing/{picks[0]['id']}")
             first, more = picks[0], len(picks) - 1
@@ -543,8 +546,6 @@ def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
         if not owed:
             break
         picks = twins.settle(db, owed)
-        if not picks:  # every one was a statue already mailed: handled, so no longer owed
-            continue
         sorted_ = {"picks": picks, "rest": [], "unanswered": 0, "over": 0, "notes": [note]}
         mails.append(deliver(db, s, 0, sorted_, notify_on))
         if mails[-1] != "sent":
@@ -558,7 +559,7 @@ def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
 
 def pair_up(db: DB, s: Settings, cap: int) -> str:
     """Link the stored picks that two shops list as the same statue, up to ``cap`` model
-    calls. Picks of a statue already mailed are marked handled. Returns a summary."""
+    calls. Returns a summary."""
     with runs.only(db) as mine:
         if not mine:
             return "twins: failed: a sweep is running"
@@ -566,7 +567,6 @@ def pair_up(db: DB, s: Settings, cap: int) -> str:
         model = LLM(c.llm_url, c.llm_key, c.llm_model)
         twins.backfill(db, s, 1_000_000)
         linked = twins.group(db, s, model, twins.recent(db), cap)
-        twins.settle(db, [dict(r) for r in db.all(OWED, -1)])
         out = f"twins: {linked} linked" + ("" if model.on else " (the model is off: photos only)")
         log.info("%s, model calls %s", out, model.usage.calls)
         return out

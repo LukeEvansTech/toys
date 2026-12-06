@@ -273,28 +273,16 @@ def group(db: DB, s: Settings, model: LLM, picks: list[dict], cap: int) -> int:
 
 
 def settle(db: DB, picks: list[dict]) -> list[dict]:
-    """One pick per statue, in order. A statue already mailed under another listing is not
-    news: its owed picks are marked handled and left out. A pick left out because another
-    stands for its statue is named in that one's ``also``, so that both are held or marked
-    together."""
+    """One pick per statue, in order. A pick left out because another stands for its statue
+    is named in that one's ``also``, so that both are held or marked together. A statue
+    already mailed under another shop's listing is still news: a new shop is a new chance to
+    buy it, so the new pick is mailed (the card lists both shops)."""
     out: list[dict] = []
     stands: dict[int, dict] = {}
     for r in picks:
         key = head(db.one("SELECT id, twin_of FROM listings WHERE id = ?", r["id"]))
         if key in stands:
             stands[key].setdefault("also", []).append((r["source"], r["key"]))
-            continue
-        if db.one(
-            "SELECT 1 FROM listings WHERE (id = ? OR twin_of = ?) AND mailed IS NOT NULL", key, key
-        ):
-            db.run(
-                "UPDATE listings SET mailed = ? WHERE (id = ? OR twin_of = ?) AND mailed IS NULL"
-                " AND liked >= 2 AND judged IS NOT NULL",
-                runs.now(),
-                key,
-                key,
-            )
-            stands[key] = {}  # nothing stands: the rest of its picks are handled too
             continue
         stands[key] = r
         out.append(r)
