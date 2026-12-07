@@ -24,7 +24,7 @@ fieldkit @ git+https://github.com/LukeEvansTech/fieldkit@v0.26.1
     # via -r requirements.in
 croniter==7.0.0
     # via fieldkit
-fastapi==0.165.1
+fastapi==0.165.2
     # via
     #   -r requirements.in
     #   fieldkit
