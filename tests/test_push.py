@@ -8,11 +8,11 @@ from pathlib import Path
 
 import httpx
 import pytest
+import test_app
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from fieldkit import push
-import test_app
 from toys import __main__ as cli
 from toys import config, sweep
 from toys.web import create_app
@@ -32,7 +32,8 @@ class Apple:
 
     def __call__(self, request):
         self.requests.append(request)
-        return httpx.Response(self.status, json={} if self.status == 200 else {"reason": "BadTopic"})
+        body = {} if self.status == 200 else {"reason": "BadTopic"}
+        return httpx.Response(self.status, json=body)
 
 
 def setup(env, monkeypatch, apns=True):
@@ -89,7 +90,8 @@ def test_the_requirements_install_the_push_extra():
 
 def test_a_phone_registers_and_forgets_its_device(env, monkeypatch):
     _, db, _, _, client = setup(env, monkeypatch)
-    assert client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "sandbox"}).status_code == 204
+    r = client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "sandbox"})
+    assert r.status_code == 204
     assert devices(db) == [{"token": TOKEN, "environment": "sandbox"}]
     assert client.delete(f"/api/v1/devices/{TOKEN}").status_code == 204
     assert not devices(db)
@@ -113,7 +115,9 @@ def test_another_site_or_host_cannot_register_a_device(env, monkeypatch):
     )
     assert r.status_code == 403
     r = client.put(
-        f"/api/v1/devices/{TOKEN}", json={"environment": "production"}, headers={"host": "evil.test"}
+        f"/api/v1/devices/{TOKEN}",
+        json={"environment": "production"},
+        headers={"host": "evil.test"},
     )
     assert r.status_code == 400
     assert not devices(db)
@@ -124,8 +128,8 @@ def test_the_alert_goes_to_the_phones_with_the_same_words(env, monkeypatch):
     apple = apple_answers(monkeypatch)
     client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
     run = a_pick(s, db, state)
-    (sent, _), = alerts
-    (request,) = apple.requests
+    assert len(alerts) == 1 and len(apple.requests) == 1
+    sent, request = alerts[0][0], apple.requests[0]
     body = json.loads(request.content)
     assert (body["aps"]["alert"]["title"], body["aps"]["alert"]["body"]) == sent[1:3]
     assert body["open"] == f"listings/{sent[3].rsplit('/', 1)[1]}"
