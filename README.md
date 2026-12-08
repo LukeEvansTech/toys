@@ -33,6 +33,7 @@ python -m toys sweep --sample 4    # judge the 4 newest per shop: no mail, nothi
 python -m toys sweep               # the first one is the baseline: stored, none of it announced
 python -m toys backlog --cap 400   # judge what the baseline stored; mail only the picks
 python -m toys twins --cap 40     # link stored picks that two shops list as one statue
+python -m toys push-test          # one test alert to every phone registered for alerts
 python -m toys serve
 ```
 
@@ -43,6 +44,9 @@ The pages answer only to the host of `TOYS_PUBLIC_URL`, the names in `TOYS_ALLOW
 refused; a request with no browser headers (the phone app, a script) is not.
 Without `TOYS_LLM_URL` nothing is judged, so nothing is shown. The shops without a product feed
 need the `obscura` binary on `PATH`.
+The "New for you" alert also goes to the phone app through Apple's push service once
+`APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY_B64` and `APNS_TOPIC` are all set; it opens the
+listing.
 
 After `uv pip compile requirements.in -o requirements.txt`, put the fieldkit tag back in
 `requirements.txt`: the compiler writes the commit, and a commit is never offered an update.

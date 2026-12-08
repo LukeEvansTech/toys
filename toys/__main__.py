@@ -2,6 +2,7 @@
 
 python -m toys serve                         # web UI on :8080 plus the scheduled sweeps
 python -m toys sweep [--no-notify]           # one sweep now
+python -m toys push-test                     # one test alert to every registered phone
 python -m toys sweep --sample N              # judge the N newest per shop; no mail, nothing marked
 python -m toys backlog [--cap N] [--no-notify]  # judge what a baseline stored; mail the picks
 python -m toys twins [--cap N]               # link stored picks that are the same statue
@@ -17,6 +18,9 @@ import os
 import sys
 from pathlib import Path
 
+from fieldkit import push
+from fieldkit.db import DB
+
 from . import collection, config, profile, sweep
 from .db import open_db
 
@@ -25,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="toys")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve")
+    sub.add_parser("push-test")
     sw = sub.add_parser("sweep")
     sw.add_argument("--no-notify", action="store_true")
     sw.add_argument("--sample", type=int, default=0)
@@ -49,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         app = create_app(s, db, start_scheduler=True)
         uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))  # nosec B104
         return 0
+    if a.cmd == "push-test":
+        return push_test(db, s)
     if a.cmd == "load":
         data = json.loads(a.file.read_text(encoding="utf-8"))
         if a.kind == "collection":
@@ -70,6 +77,18 @@ def main(argv: list[str] | None = None) -> int:
     if row is None or row["status"] not in ("success", "partial"):
         return 1
     return 1 if row["alerts"].startswith("failed") else 0
+
+
+def push_test(db: DB, s: config.Settings) -> int:
+    """0 when every phone took the alert, or none is registered."""
+    with db.tx() as c:
+        c.executescript(push.SCHEMA)  # the table the phone's first registration would make
+    if not db.all("SELECT 1 FROM fk_devices LIMIT 1"):
+        print("No devices registered.")
+        return 0
+    results = push.test(db, s.common)
+    print(push.report(results))
+    return 0 if results and all(r.status == 200 for r in results) else 1
 
 
 if __name__ == "__main__":
