@@ -1,0 +1,214 @@
+"""Alerts on the phone app: the device routes, the sweep's push, push-test and the phone fixture.
+Every name and number here is made up."""
+
+# pylint: disable=redefined-outer-name  # pytest fixtures are injected by name
+import functools
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+from fieldkit import push
+import test_app
+from toys import __main__ as cli
+from toys import config, sweep
+from toys.web import create_app
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests" / "fixtures" / "phone" / "push_listing.json"
+TOKEN = "ab" * 32
+env = test_app.env  # the shops, the model and the mail stubbed
+APNS = ("APNS_KEY_ID", "APNS_TEAM_ID", "APNS_TOPIC", "APNS_PRIVATE_KEY", "APNS_PRIVATE_KEY_B64")
+
+
+class Apple:
+    """Apple's push service as a mock transport: records each request, answers ``status``."""
+
+    def __init__(self, status=200):
+        self.status, self.requests = status, []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        return httpx.Response(self.status, json={} if self.status == 200 else {"reason": "BadTopic"})
+
+
+def setup(env, monkeypatch, apns=True):
+    """The app with push on (an invented key) or off, and Pushover recording what it sent."""
+    _, db, state = env
+    for name in APNS:
+        monkeypatch.delenv(name, raising=False)
+    if apns:
+        pem = (
+            ec.generate_private_key(ec.SECP256R1())
+            .private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+            .decode()
+        )
+        monkeypatch.setenv("APNS_KEY_ID", "KEY1234567")
+        monkeypatch.setenv("APNS_TEAM_ID", "TEAM123456")
+        monkeypatch.setenv("APNS_TOPIC", "com.example.toys")
+        monkeypatch.setenv("APNS_PRIVATE_KEY", pem)
+    push.reset()
+    s = config.load()  # again, so the APNS settings are read
+    alerts = []
+    monkeypatch.setattr(sweep.notify, "send", lambda *a, **k: alerts.append((a, k)) or "sent")
+    return s, db, state, alerts, TestClient(create_app(s, db))
+
+
+def apple_answers(monkeypatch, status=200):
+    apple = Apple(status)
+    real = push.send
+    monkeypatch.setattr(push, "send", functools.partial(real, transport=httpx.MockTransport(apple)))
+    return apple
+
+
+def devices(db):
+    with db.tx() as c:
+        c.executescript(push.SCHEMA)
+    return [dict(x) for x in db.all("SELECT token, environment FROM fk_devices")]
+
+
+def a_pick(s, db, state):
+    """A baseline, then one new listing the model likes: one mail and one alert."""
+    sweep.run(db, s)
+    state["shop"] = ["1", "2", "3"]
+    return sweep.run(db, s)
+
+
+def test_the_requirements_install_the_push_extra():
+    assert "fieldkit[web,push] @" in (ROOT / "requirements.in").read_text()
+    pins = (ROOT / "requirements.txt").read_text()
+    assert "\nh2==" in pins and "\ncryptography==" in pins
+
+
+def test_a_phone_registers_and_forgets_its_device(env, monkeypatch):
+    _, db, _, _, client = setup(env, monkeypatch)
+    assert client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "sandbox"}).status_code == 204
+    assert devices(db) == [{"token": TOKEN, "environment": "sandbox"}]
+    assert client.delete(f"/api/v1/devices/{TOKEN}").status_code == 204
+    assert not devices(db)
+
+
+def test_a_bad_device_token_or_environment_is_refused_as_json(env, monkeypatch):
+    _, db, _, _, client = setup(env, monkeypatch)
+    r = client.put("/api/v1/devices/nothex", json={"environment": "production"})
+    assert r.status_code == 400 and "hexadecimal" in r.json()["error"]
+    r = client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "elsewhere"})
+    assert r.status_code == 400 and set(r.json()) == {"error"}
+    assert not devices(db)
+
+
+def test_another_site_or_host_cannot_register_a_device(env, monkeypatch):
+    _, db, _, _, client = setup(env, monkeypatch)
+    r = client.put(
+        f"/api/v1/devices/{TOKEN}",
+        json={"environment": "production"},
+        headers={"origin": "https://evil.example", "sec-fetch-site": "cross-site"},
+    )
+    assert r.status_code == 403
+    r = client.put(
+        f"/api/v1/devices/{TOKEN}", json={"environment": "production"}, headers={"host": "evil.test"}
+    )
+    assert r.status_code == 400
+    assert not devices(db)
+
+
+def test_the_alert_goes_to_the_phones_with_the_same_words(env, monkeypatch):
+    s, db, state, alerts, client = setup(env, monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    run = a_pick(s, db, state)
+    (sent, _), = alerts
+    (request,) = apple.requests
+    body = json.loads(request.content)
+    assert (body["aps"]["alert"]["title"], body["aps"]["alert"]["body"]) == sent[1:3]
+    assert body["open"] == f"listings/{sent[3].rsplit('/', 1)[1]}"
+    assert request.headers.get("apns-collapse-id") is None
+    assert request.url.path == f"/3/device/{TOKEN}"
+    # The open path is the phone API's listing route.
+    assert client.get(f"/api/v1/{body['open']}").status_code == 200
+    assert db.one("SELECT status, alerts FROM runs WHERE id = ?", run)["alerts"] == "sent"
+
+
+def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(env, monkeypatch):
+    s, db, state, alerts, client = setup(env, monkeypatch, apns=False)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    a_pick(s, db, state)
+    assert not apple.requests
+    lid = db.one("SELECT id FROM listings WHERE key = '3'")["id"]
+    assert alerts == [
+        (
+            (
+                "",
+                "New for you: Item 3",
+                "£10.00 · Shop",
+                f"https://toys.example.test/listing/{lid}",
+                "Open listing",
+            ),
+            {},
+        )
+    ]
+
+
+@pytest.mark.parametrize("how", ["raises", "refused", "unreachable"])
+def test_a_failed_push_never_fails_the_sweep_or_the_mail(env, monkeypatch, how):
+    s, db, state, alerts, client = setup(env, monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    if how == "raises":
+
+        def boom(*_a, **_k):
+            raise RuntimeError("apple down")
+
+        monkeypatch.setattr(push, "send", boom)
+    elif how == "refused":
+        apple_answers(monkeypatch, status=403)
+    else:
+
+        def unreachable(request):
+            raise httpx.ConnectError("no route", request=request)
+
+        monkeypatch.setattr(
+            push, "send", functools.partial(push.send, transport=httpx.MockTransport(unreachable))
+        )
+    run = a_pick(s, db, state)
+    assert len(alerts) == 1 and len(state["sent"]) == 1
+    row = db.one("SELECT status, alerts FROM runs WHERE id = ?", run)
+    assert row["status"] == "success" and row["alerts"] == "sent"
+    assert db.one("SELECT mailed FROM listings WHERE key = '3'")["mailed"]
+
+
+def test_push_test_with_no_devices(env, monkeypatch, capsys):
+    setup(env, monkeypatch)
+    assert cli.main(["push-test"]) == 0
+    assert capsys.readouterr().out.strip() == "No devices registered."
+
+
+@pytest.mark.parametrize("status,code", [(200, 0), (403, 1)])
+def test_push_test_reports_each_device(env, monkeypatch, capsys, status, code):
+    _, db, _, _, _ = setup(env, monkeypatch)
+    push.register(db, TOKEN, "production")
+    apple = apple_answers(monkeypatch, status)
+    assert cli.main(["push-test"]) == code
+    out = capsys.readouterr().out
+    assert out.startswith(TOKEN[:8]) and TOKEN not in out
+    body = json.loads(apple.requests[0].content)
+    assert body["aps"]["alert"] == {"title": "Test alert", "body": "Toys can reach this phone."}
+
+
+def test_the_listing_alert_fixture_is_what_the_alert_sends(env, monkeypatch):
+    s, db, state, _, client = setup(env, monkeypatch)
+    apple = apple_answers(monkeypatch)
+    client.put(f"/api/v1/devices/{TOKEN}", json={"environment": "production"})
+    a_pick(s, db, state)
+    got = json.loads(apple.requests[0].content)
+    want = json.loads(FIXTURE.read_text())
+    lid = db.one("SELECT id FROM listings WHERE key = '3'")["id"]
+    assert want["open"] == "listings/3" and lid == 3  # the fixture's id is this test's
+    assert got == want

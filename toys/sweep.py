@@ -16,7 +16,7 @@ import logging
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fieldkit import collect, design, images, mail, notify, runs, seen
+from fieldkit import collect, design, images, mail, notify, push, runs, seen
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -438,6 +438,12 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
             )
             pushed = notify.send(c.apprise_urls, title, body, path, button)
             log.info("alert: %s", pushed)
+            # The phones too, once Pushover has answered; off unless APNS_* is set, and never
+            # anything but a log line, so the mail and the run read as before.
+            try:
+                push.send(db, c, title, body, open=f"listings/{first['id']}")
+            except Exception as e:  # pylint: disable=broad-exception-caught
+                log.warning("Push not sent: %s", type(e).__name__)
     return result
 
 
