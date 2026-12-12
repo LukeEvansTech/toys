@@ -1,12 +1,12 @@
-"""toys command line.
+"""okimono command line.
 
-python -m toys serve                         # web UI on :8080 plus the scheduled sweeps
-python -m toys sweep [--no-notify]           # one sweep now
-python -m toys push-test                     # one test alert to every registered phone
-python -m toys sweep --sample N              # judge the N newest per shop; no mail, nothing marked
-python -m toys backlog [--cap N] [--no-notify]  # judge what a baseline stored; mail the picks
-python -m toys twins [--cap N]               # link stored picks that are the same statue
-python -m toys load collection|profile FILE  # replace the collection or the likes from JSON
+python -m okimono serve                         # web UI on :8080 plus the scheduled sweeps
+python -m okimono sweep [--no-notify]           # one sweep now
+python -m okimono push-test                     # one test alert to every registered phone
+python -m okimono sweep --sample N              # judge the N newest per shop; no mail, nothing marked
+python -m okimono backlog [--cap N] [--no-notify]  # judge what a baseline stored; mail the picks
+python -m okimono twins [--cap N]               # link stored picks that are the same statue
+python -m okimono load collection|profile FILE  # replace the collection or the likes from JSON
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from .db import open_db
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="toys")
+    ap = argparse.ArgumentParser(prog="okimono")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve")
     sub.add_parser("push-test")

@@ -59,7 +59,7 @@ def put(db: DB, listing_id: int, rating: str, reasons: list[str] | tuple[str, ..
     if rating not in ("good", "bad"):
         raise ValueError("A rating is good or bad.")
     if set(reasons) - set(REASONS):
-        raise ValueError("That is not a reason Toys knows.")
+        raise ValueError("That is not a reason Okimono knows.")
     kept = [k for k in REASONS if k in reasons] if rating == "bad" else []
     if rating == "bad" and not kept:
         raise ValueError("A bad rating needs a reason.")

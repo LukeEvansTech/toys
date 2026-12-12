@@ -1,9 +1,9 @@
-# toys agent guide
+# okimono agent guide
 
 Single-user app: a statue and garage-kit collection, and a collector of new shop listings. `README.md` covers what it does and how to run it; this file
 holds what the code does not say.
 
-- Pipeline: `toys/sweep.py` `run()` (sources, store, new since last time, rules, model, mail and
+- Pipeline: `okimono/sweep.py` `run()` (sources, store, new since last time, rules, model, mail and
   alert, then mark seen). Rules: `profile.py`. Model prompts and verdict parsing: `judge.py`.
   The collection: `collection.py`. Sources: `sources.py`. Pages: `web.py` and `templates/`.
   Luke's own ratings of listings: `votes.py`.
@@ -11,8 +11,8 @@ holds what the code does not say.
   `views.py`, read by the pages and the JSON alike; `tests/fixtures/phone/` holds the recorded
   answers the iPhone app decodes. The scheduler, storage
   helpers, collectors, mail and metrics come from `fieldkit`; change them there, not here.
-- Deployed on the talos-cluster (`kubernetes/apps/custom/toys`), which alerts on
-  `toys_last_success_timestamp_seconds` from `GET /metrics`. The cluster runs the image of the
+- Deployed on the talos-cluster (`kubernetes/apps/custom/okimono`), which alerts on
+  `okimono_last_success_timestamp_seconds` from `GET /metrics`. The cluster runs the image of the
   latest `v*` tag: a merge to `main` deploys nothing until a tag is pushed and the pin is bumped.
 - Before pushing: `python -m pytest -q`, then black, isort, flake8, pylint, ruff and mypy with
   the configs in `.github/linters/`.
@@ -26,7 +26,7 @@ holds what the code does not say.
 - **A sweep that read nothing is not a success.** `/metrics` counts a run only when it read
   listings and its mail did not fail.
 - **The first sweep is a baseline.** So is the first read of a source added later. Baseline
-  listings are never announced by a sweep; `python -m toys backlog` judges them on request and
+  listings are never announced by a sweep; `python -m okimono backlog` judges them on request and
   mails only the picks.
 - **Do not add evasion of bot checks** (stealth patches, captcha solving). A blocked source is
   recorded as failed and shown in coverage.
@@ -35,7 +35,7 @@ holds what the code does not say.
   only once the model has answered and did not drop it. A listing the model did not answer for
   is not marked seen; a keyword hit hides a listing before any model call.
 - **What Luke owns, paid and likes is not in this repository.** It is loaded into the database
-  (`python -m toys load`, or the Runs page). Tests use made-up records only.
+  (`python -m okimono load`, or the Runs page). Tests use made-up records only.
 - **A rating is Luke's, and only of what is shown.** `votes` holds one per listing: good, or
   bad with a reason from `votes.REASONS` at least. The page's buttons toggle (`votes.click`),
   the phone sets the end state (`votes.put`), and both refuse a listing with no page. The
@@ -44,7 +44,7 @@ holds what the code does not say.
   to it.
 - **Shop text is data.** Descriptions are stored as plain text and prompts say to ignore
   instructions in them; a model answer is used only when it has the asked-for shape.
-- **One statue, many shops.** `toys/twins.py` groups listings from different shops through
+- **One statue, many shops.** `okimono/twins.py` groups listings from different shops through
   `listings.twin_of` (the first listing's ID; NULL on the first). A photo fingerprint
   (`photo_hash`, a difference hash, at most `MAX_BITS` apart; one shared by more than four
   listings of any kind, picks or not, is a placeholder and links nothing) links with no
@@ -53,7 +53,7 @@ holds what the code does not say.
   only its judged, undropped members, and a listing joining a statue already mailed is marked
   handled, not mailed. Picks are compared for `RECENT_DAYS` after they were first seen, whether
   or not the shop's latest read still shows them. The sweep and the backlog group before they
-  mail. `TOYS_TWIN_CAP` bounds the questions, counting every call tried (a timeout too); it and
+  mail. `OKIMONO_TWIN_CAP` bounds the questions, counting every call tried (a timeout too); it and
   three failed calls in a row end the new questions for the pass, and photo matches and stored
   answers still apply. `twin_links` records each link (the pair, 'photo' or 'model', and the fingerprint of a
   photo link) and `twin_of` is worked out from it (`regroup`): a photo link is undone when its

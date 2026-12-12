@@ -12,9 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 from fieldkit import collect, runs
 from fieldkit.llm import LLM, Completion
-from toys import collection, config, judge, profile, sources, sweep, twins
-from toys.db import open_db
-from toys.web import create_app
+from okimono import collection, config, judge, profile, sources, sweep, twins
+from okimono.db import open_db
+from okimono.web import create_app
 
 PROFILE = {
     "franchises": {"Monsters": 3},
@@ -32,13 +32,13 @@ def item(key, name=None):
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("TOYS_DATA", str(tmp_path))
-    monkeypatch.setenv("TOYS_PUBLIC_URL", "https://toys.example.test")
+    monkeypatch.setenv("OKIMONO_DATA", str(tmp_path))
+    monkeypatch.setenv("OKIMONO_PUBLIC_URL", "https://okimono.example.test")
     # The public URL turns the host check on; the test client calls itself "testserver".
-    monkeypatch.setenv("TOYS_ALLOWED_HOSTS", "testserver")
-    monkeypatch.setenv("TOYS_SMTP_HOST", "smtp.example.test")
-    monkeypatch.setenv("TOYS_MAIL_FROM", "noreply@example.test")
-    monkeypatch.setenv("TOYS_MAIL_TO", "me@example.test")
+    monkeypatch.setenv("OKIMONO_ALLOWED_HOSTS", "testserver")
+    monkeypatch.setenv("OKIMONO_SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("OKIMONO_MAIL_FROM", "noreply@example.test")
+    monkeypatch.setenv("OKIMONO_MAIL_TO", "me@example.test")
     s = config.load()
     # "model": a verdict per listing name, or None for no answer
     state = {"shop": ["1", "2"], "mail": "sent", "sent": [], "model": {}, "asked": []}
@@ -84,7 +84,7 @@ def test_the_first_sweep_is_a_baseline_and_new_listings_are_mailed_once(env):
     state["shop"] = ["1", "2", "3", "3"]  # a feed can show one product twice
     sweep.run(db, s)
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     assert db.one("SELECT mailed FROM listings WHERE key = '3'")["mailed"]
 
 
@@ -93,7 +93,7 @@ def test_the_backlog_judges_a_baseline_and_mails_only_its_picks(env):
     state["model"] = {"Item 2": (False, 0, "not a franchise he collects")}
     sweep.run(db, s)
     assert sweep.backlog(db, s, 80) == "backlog: 2 judged, 0 left, mail sent"
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     assert db.one("SELECT mailed FROM listings WHERE key = '1'")["mailed"]
     assert db.one("SELECT judged, mailed FROM listings WHERE key = '2'")["mailed"] is None
     assert sweep.backlog(db, s, 80) == "backlog: 0 judged, 0 left, mail none"
@@ -151,7 +151,7 @@ def test_a_failed_send_leaves_the_listing_new(env):
     assert db.one("SELECT alerts FROM runs WHERE id = ?", run_id)["alerts"].startswith("failed")
     state["mail"] = "sent"
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
 
 
 def test_a_failed_source_is_not_a_success_and_retires_nothing(env):
@@ -189,13 +189,13 @@ def test_a_listing_the_model_did_not_answer_for_is_held_and_asked_again(env):
     state["shop"] = ["1", "2", item("3", "Turtle"), item("4", "Mystery")]
     state["model"] = {"Mystery": None}
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     client = TestClient(create_app(s, db))
     assert "Mystery" not in client.get("/new").text and "Mystery" not in client.get("/mail").text
-    assert "toys_unjudged_listings 1" in client.get("/metrics").text
+    assert "okimono_unjudged_listings 1" in client.get("/metrics").text
     state["model"] = {}
     sweep.run(db, s)
-    assert subjects(state)[1:] == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state)[1:] == ["Okimono: 1 for you, 0 other new"]
     assert state["asked"].count("Turtle") == 1 and state["asked"].count("Mystery") == 2
 
 
@@ -212,13 +212,13 @@ def test_a_model_that_answers_nothing_is_a_failed_delivery(env):
 
 def test_listings_over_the_cap_wait_for_the_next_sweep(env, monkeypatch):
     s, db, state = env
-    monkeypatch.setenv("TOYS_JUDGE_CAP", "1")
+    monkeypatch.setenv("OKIMONO_JUDGE_CAP", "1")
     s = config.load()
     sweep.run(db, s)
     state["shop"] = ["1", "2", "3", "4"]
     sweep.run(db, s)
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"] * 2
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"] * 2
     assert sorted(state["asked"]) == ["Item 3", "Item 4"]
 
 
@@ -231,8 +231,8 @@ def test_a_mail_carries_only_so_many_and_the_rest_follow(env, monkeypatch):
     sweep.run(db, s)
     sweep.run(db, s)
     assert subjects(state) == [
-        "Toys: 2 for you, 0 other new",
-        "Toys: 1 for you, 0 other new",
+        "Okimono: 2 for you, 0 other new",
+        "Okimono: 1 for you, 0 other new",
     ]
     assert db.one("SELECT COUNT(*) n FROM listings WHERE mailed IS NOT NULL")["n"] == 3
 
@@ -244,7 +244,7 @@ def test_a_quiet_monday_sends_one_heartbeat_a_week(env):
     sweep.run(db, s)
     state["today"] += dt.timedelta(days=7)
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: nothing new, still running"] * 2
+    assert subjects(state) == ["Okimono: nothing new, still running"] * 2
 
 
 def test_a_renamed_listing_is_judged_again_before_it_is_shown(env):
@@ -463,7 +463,7 @@ def test_a_verdict_on_words_alone_ends_when_a_photo_comes():
 
 def test_a_photo_that_will_not_download_uses_none_of_the_cap(env, monkeypatch):
     s, db, state = env
-    monkeypatch.setenv("TOYS_JUDGE_CAP", "1")
+    monkeypatch.setenv("OKIMONO_JUDGE_CAP", "1")
     s = config.load()
     sweep.run(db, s)
     stuck = collect.Item(
@@ -487,7 +487,7 @@ def test_a_listing_owed_a_mail_is_kept_after_the_shop_stops_showing_it(env):
     state["shop"], state["mail"] = ["1", "2"], "sent"  # pushed off the page read
     sweep.run(db, s)
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
 
 
 def test_a_shop_description_is_kept_as_text_only():
@@ -596,7 +596,7 @@ def test_a_piece_shows_its_photo_and_keeps_it_when_the_records_are_reloaded(env,
     assert name and f"/img/{name}" in client.get("/").text
     assert client.get(f"/img/{name}").status_code == 200
     # A link replaces the photo once it is fetched; a link that is not https is refused.
-    monkeypatch.setattr("toys.web.images.download", lambda *a, **k: "fetched.jpg")
+    monkeypatch.setattr("okimono.web.images.download", lambda *a, **k: "fetched.jpg")
     links = json.dumps({"S001": "https://shop.example/a.jpg"})
     client.post("/import", data={"kind": "photos"}, files={"file": ("p.json", links)})
     for _ in range(50):
@@ -605,7 +605,7 @@ def test_a_piece_shows_its_photo_and_keeps_it_when_the_records_are_reloaded(env,
         time.sleep(0.05)
     assert collection.find(db)[0]["photo"] == "fetched.jpg"
     # A link whose photo cannot be fetched leaves the one already there.
-    monkeypatch.setattr("toys.web.images.download", lambda *a, **k: "")
+    monkeypatch.setattr("okimono.web.images.download", lambda *a, **k: "")
     links = json.dumps({"S001": "https://shop.example/gone.jpg"})
     client.post("/import", data={"kind": "photos"}, files={"file": ("p.json", links)})
     time.sleep(0.3)
@@ -656,8 +656,8 @@ def test_pages_health_and_metrics(env):
     )
     assert client.get("/health").json()["ok"] is True
     body = client.get("/metrics").text
-    assert "toys_listings 3" in body and "toys_last_success_timestamp_seconds 0" not in body
-    assert client.get("/img/..%2Ftoys.db").status_code == 404
+    assert "okimono_listings 3" in body and "okimono_last_success_timestamp_seconds 0" not in body
+    assert client.get("/img/..%2Fokimono.db").status_code == 404
 
 
 def test_a_missing_item_page_names_where_to_go_instead(env):
@@ -680,7 +680,7 @@ def test_a_browser_gets_the_shared_not_found_page_and_the_api_keeps_json(env):
     html = {"accept": "text/html"}
     got = client.get("/no-such-page", headers=html)
     assert got.status_code == 404 and "Page not found" in got.text
-    assert 'href="/"' in got.text and "Back to Toys" in got.text
+    assert 'href="/"' in got.text and "Back to Okimono" in got.text
     api = client.get("/api/v1/no-such-thing", headers=html)
     assert api.status_code == 404 and set(api.json()) == {"error"}
     assert client.get("/no-such-page").headers["content-type"].startswith("application/json")
@@ -695,20 +695,22 @@ def test_pages_mail_and_alert_follow_the_shared_design(env, monkeypatch):
     sweep.run(db, s)
     client = TestClient(create_app(s, db))
     page = client.get("/new").text
-    assert 'data-app="toys"' in page and "/design/app.css" in page and "toys-favicon.svg" in page
+    assert (
+        'data-app="okimono"' in page and "/design/app.css" in page and "okimono-favicon.svg" in page
+    )
     assert "fonts.googleapis.com" not in page
-    assert client.get("/design/icons/toys.svg").status_code == 200
+    assert client.get("/design/icons/okimono.svg").status_code == 200
     _, title, body, link, button = alerts[0]
     assert title == "New for you: Turtle statue" and body == "£10.00 · Shop"
-    assert link.startswith("https://toys.example.test/listing/") and button == "Open listing"
+    assert link.startswith("https://okimono.example.test/listing/") and button == "Open listing"
     mail = client.get("/mail").text
     assert "1 for you, 0 other new" in mail and "Open listing" in mail and "#b0147a" in mail
     assert "/mail" in mail and "Read this on the web" in mail
     # the mail opens with the way to rate it, and the page it links to holds its listing
-    assert mail.index('href="https://toys.example.test/today"') < mail.index("Turtle statue")
+    assert mail.index('href="https://okimono.example.test/today"') < mail.index("Turtle statue")
     assert "Rate these listings" in mail and "Turtle statue" in client.get("/today").text
-    heartbeat = sweep.render(s, [], [], [], [], "Toys: nothing new", "Nothing new")[0]
-    assert "Open Toys" in heartbeat and "/mail" not in heartbeat and "/today" not in heartbeat
+    heartbeat = sweep.render(s, [], [], [], [], "Okimono: nothing new", "Nothing new")[0]
+    assert "Open Okimono" in heartbeat and "/mail" not in heartbeat and "/today" not in heartbeat
 
 
 KAIO = "Legend Of Zelda Singularity Studio Link Resin Statue"
@@ -826,7 +828,7 @@ def mailed(db):
 def test_one_statue_in_two_shops_is_one_card_with_both_prices(pairs):
     s, db, state = pairs
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     html = mailed(db)
     assert "\u00a3420.00" in html and "\u00a3389.00" in html and "Open at Kaioland" in html
     assert "Open at FNC" in html and html.count("Singularity") == 1
@@ -842,7 +844,7 @@ def test_a_pair_the_model_calls_different_stays_two_cards(pairs):
     s, db, state = pairs
     state["same"] = {"same": False}
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 2 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 2 for you, 0 other new"]
     assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 0
 
 
@@ -851,7 +853,7 @@ def test_a_failed_or_malformed_answer_leaves_two_cards(pairs, answer):
     s, db, state = pairs
     state["same"] = answer
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 2 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 2 for you, 0 other new"]
     assert db.one("SELECT COUNT(*) n FROM llm_cache WHERE answer LIKE '%same%'")["n"] == 0
 
 
@@ -869,14 +871,14 @@ def test_a_pick_at_a_new_shop_for_a_statue_mailed_days_ago_is_mailed_as_a_pick(p
     s, db, state = pairs
     state["shops"]["FNC"].pop()
     sweep.run(db, s)  # day 1: the Kaioland listing alone, mailed as a pick
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     first = db.one("SELECT mailed FROM listings WHERE key = 'k'")["mailed"]
     state["today"] += dt.timedelta(days=3)
     state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
     sweep.run(db, s)  # day 4: FNC lists the same statue, linked as its twin
     k, f = (db.one("SELECT * FROM listings WHERE key = ?", x) for x in ("k", "f"))
     assert f["twin_of"] == k["id"]
-    assert subjects(state)[1:] == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state)[1:] == ["Okimono: 1 for you, 0 other new"]
     html = mailed(db)
     assert "Open at FNC" in html and "\u00a3389.00" in html and html.count("Singularity") == 1
     assert f["mailed"] and k["mailed"] == first  # B marked; A keeps its first date
@@ -890,7 +892,7 @@ def test_a_pick_at_a_new_shop_for_a_statue_mailed_days_ago_is_mailed_as_a_pick(p
 def test_two_listings_of_one_statue_new_the_same_day_are_one_card_naming_the_other(pairs):
     s, db, state = pairs
     sweep.run(db, s)  # both new in this sweep, linked, one card in one mail
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     rows = [dict(db.one("SELECT * FROM listings WHERE key = ?", x)) for x in ("k", "f")]
     out = twins.settle(db, rows)
     assert [r["key"] for r in out] == ["k"] and out[0]["also"] == [("FNC", "f")]
@@ -917,7 +919,7 @@ def test_the_cap_on_questions_is_honoured_and_logged(pairs, monkeypatch, caplog)
     state["shops"]["FNC"].append(
         ("g", "Singularity Studio Link Zelda Legend Statue", "\u00a3400.00")
     )
-    monkeypatch.setenv("TOYS_TWIN_CAP", "1")
+    monkeypatch.setenv("OKIMONO_TWIN_CAP", "1")
     sweep.run(db, config.load())
     assert len(state["questions"]) == 1
     assert "same-statue questions this pass (cap reached)" in caplog.text
@@ -927,7 +929,7 @@ def test_twins_links_picks_already_stored_and_asks_each_pair_once(pairs):
     s, db, state = pairs
     state["same"] = None  # the model was down during the sweep
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 2 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 2 for you, 0 other new"]
     state["same"] = {"same": True}
     assert sweep.pair_up(db, s, 10) == "twins: 1 linked"
     assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 1
@@ -960,7 +962,7 @@ def test_the_same_picture_in_two_shops_is_one_statue_without_asking_the_model(pa
     state["art"] = {"f.png": "k.png"}  # the studio's own promotional image, re-encoded
     state["same"] = None  # a model that never answers cannot be needed
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     assert state["questions"] == []
     html = mailed(db)
     assert "£420.00" in html and "£389.00" in html and html.count("Singularity") == 1
@@ -971,7 +973,7 @@ def test_the_photo_signal_comes_before_the_name_and_needs_no_name_match(pairs):
     state["art"] = {"f.png": "k.png"}
     state["shops"]["FNC"][-1] = ("f", "Completely different words", "£389.00")
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"] and state["questions"] == []
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"] and state["questions"] == []
 
 
 def test_a_picture_shared_by_many_listings_is_a_placeholder_and_groups_nothing(pairs):
@@ -1047,12 +1049,12 @@ def test_the_backlog_groups_before_it_mails(shops):
     }
     sweep.run(db, s)  # the baseline stores both without a verdict
     assert sweep.backlog(db, s, 80) == "backlog: 2 judged, 0 left, mail sent"
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"] and state["questions"] == []
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"] and state["questions"] == []
 
 
 def test_once_the_cap_is_reached_photo_matches_and_stored_answers_still_apply(shops, monkeypatch):
     s, db, state = shops
-    monkeypatch.setenv("TOYS_TWIN_CAP", "1")
+    monkeypatch.setenv("OKIMONO_TWIN_CAP", "1")
     state["shops"] = {
         "Kaioland": [("1", "Other thing", "\u00a31")],
         "FNC": [("2", "Another", "\u00a32")],
@@ -1119,7 +1121,7 @@ def test_a_statue_whose_representative_is_dropped_meanwhile_is_mailed_by_another
 
     monkeypatch.setattr(sweep.twins, "settle", settle_then_drop)
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     html = mailed(db)
     assert "\u00a3389.00" in html and "\u00a3420.00" not in html
     assert db.one("SELECT mailed FROM listings WHERE key = 'f'")["mailed"]
@@ -1150,7 +1152,7 @@ def crowd(shops):
 
 def test_the_cap_counts_calls_that_failed(crowd, monkeypatch):
     _, db, state = crowd
-    monkeypatch.setenv("TOYS_TWIN_CAP", "1")
+    monkeypatch.setenv("OKIMONO_TWIN_CAP", "1")
     sweep.run(db, config.load())
     assert len(state["questions"]) == 1
 
@@ -1175,7 +1177,7 @@ def test_a_link_made_on_a_picture_that_became_a_placeholder_is_undone(pairs):
     state["same"] = {"same": False}
     sweep.run(db, s)
     assert db.one("SELECT COUNT(*) n FROM listings WHERE twin_of IS NOT NULL")["n"] == 0
-    assert subjects(state) == ["Toys: 1 for you, 0 other new", "Toys: 0 for you, 3 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new", "Okimono: 0 for you, 3 other new"]
     assert (
         db.one("SELECT COUNT(*) n FROM listings WHERE mailed IS NOT NULL AND liked >= 2")["n"] == 2
     )
@@ -1205,7 +1207,7 @@ def test_a_mailed_listing_renamed_as_its_twin_appears_is_not_announced_again_its
     state["shops"]["Kaioland"][-1] = ("k", KAIO + " (restock)", "\u00a3420.00")  # renamed
     state["shops"]["FNC"].append(("f", FNC, "\u00a3389.00"))
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"] * 2  # the new shop is news
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"] * 2  # the new shop is news
     assert "Open at FNC" in mailed(db)
     page = TestClient(create_app(s, db)).get("/new").text
     card = next(c for c in page.split('<li class="cell">') if "Singularity" in c)
@@ -1220,7 +1222,7 @@ def test_every_listing_of_a_statue_held_over_the_mail_limit_stays_held(pairs, mo
     state["shops"]["Kaioland"].append(("s", "Solo piece", "\u00a39.00"))
     state["model"]["Solo piece"] = (False, 3, "a favourite")
     sweep.run(db, s)  # one card fits: the solo piece; the statue in two shops waits
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     unseen = {
         r["key"]
         for r in db.all(
@@ -1231,7 +1233,7 @@ def test_every_listing_of_a_statue_held_over_the_mail_limit_stays_held(pairs, mo
     assert unseen == {"k", "f"}
     db.run("UPDATE listings SET dropped = 1 WHERE key = 'k'")  # its own page drops it
     sweep.run(db, s)
-    assert subjects(state)[1:] == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state)[1:] == ["Okimono: 1 for you, 0 other new"]
     assert "\u00a3389.00" in mailed(db)
     assert db.one("SELECT mailed FROM listings WHERE key = 'f'")["mailed"]
 
@@ -1250,7 +1252,7 @@ def test_a_photo_merge_is_split_off_alone_when_its_picture_becomes_a_placeholder
     ]
     state["shops"]["FNC"].append(("c", "Singularity Link Zelda Gamma", "\u00a33"))
     sweep.run(db, s)
-    assert subjects(state) == ["Toys: 1 for you, 0 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new"]
     assert sorted(r["how"] for r in db.all("SELECT how FROM twin_links")) == ["model", "photo"]
     group = {r["key"]: r["twin_of"] for r in db.all("SELECT key, twin_of FROM listings")}
     assert group["a"] is None and group["b"] is not None and group["c"] is not None
@@ -1262,7 +1264,7 @@ def test_a_photo_merge_is_split_off_alone_when_its_picture_becomes_a_placeholder
     ids = {r["key"]: r for r in db.all("SELECT id, key, twin_of FROM listings")}
     assert ids["a"]["twin_of"] is None and ids["c"]["twin_of"] == ids["b"]["id"]
     assert [r["how"] for r in db.all("SELECT how FROM twin_links")] == ["model"]
-    assert subjects(state) == ["Toys: 1 for you, 0 other new", "Toys: 0 for you, 3 other new"]
+    assert subjects(state) == ["Okimono: 1 for you, 0 other new", "Okimono: 0 for you, 3 other new"]
 
 
 def test_a_group_made_before_links_were_recorded_is_kept_as_confirmed(pairs):
@@ -1283,7 +1285,7 @@ def test_a_plural_of_a_liked_name_still_matches():
 
 
 def test_what_matches_the_likes_is_judged_before_the_cap_holds_the_rest(env, monkeypatch):
-    monkeypatch.setenv("TOYS_JUDGE_CAP", "1")
+    monkeypatch.setenv("OKIMONO_JUDGE_CAP", "1")
     s, db, state = env
     s = config.load()
     sweep.run(db, s)

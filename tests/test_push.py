@@ -13,9 +13,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from fieldkit import push
-from toys import __main__ as cli
-from toys import config, sweep
-from toys.web import create_app
+from okimono import __main__ as cli
+from okimono import config, sweep
+from okimono.web import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "phone" / "push_listing.json"
@@ -53,7 +53,7 @@ def setup(env, monkeypatch, apns=True):
         )
         monkeypatch.setenv("APNS_KEY_ID", "KEY1234567")
         monkeypatch.setenv("APNS_TEAM_ID", "TEAM123456")
-        monkeypatch.setenv("APNS_TOPIC", "com.example.toys")
+        monkeypatch.setenv("APNS_TOPIC", "com.example.okimono")
         monkeypatch.setenv("APNS_PRIVATE_KEY", pem)
     push.reset()
     s = config.load()  # again, so the APNS settings are read
@@ -153,7 +153,7 @@ def test_with_apns_unset_nothing_reaches_apple_and_pushover_is_unchanged(env, mo
                 "",
                 "New for you: Item 3",
                 "£10.00 · Shop",
-                f"https://toys.example.test/listing/{lid}",
+                f"https://okimono.example.test/listing/{lid}",
                 "Open listing",
             ),
             {},
@@ -203,7 +203,7 @@ def test_push_test_reports_each_device(env, monkeypatch, capsys, status, code):
     out = capsys.readouterr().out
     assert out.startswith(TOKEN[:8]) and TOKEN not in out
     body = json.loads(apple.requests[0].content)
-    assert body["aps"]["alert"] == {"title": "Test alert", "body": "Toys can reach this phone."}
+    assert body["aps"]["alert"] == {"title": "Test alert", "body": "Okimono can reach this phone."}
 
 
 def test_the_listing_alert_fixture_is_what_the_alert_sends(env, monkeypatch):

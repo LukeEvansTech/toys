@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import runs
-from toys import collection, config, phone, profile, sweep, views, votes
-from toys.db import open_db
-from toys.web import create_app
+from okimono import collection, config, phone, profile, sweep, views, votes
+from okimono.db import open_db
+from okimono.web import create_app
 
 FIXTURES = Path(__file__).parent / "fixtures" / "phone"
 NEXT = dt.datetime(2026, 1, 3, 7, 0, tzinfo=dt.timezone.utc)
@@ -75,9 +75,9 @@ def fake_run(started):
 @pytest.fixture
 def made(tmp_path, monkeypatch):
     for name in list(os.environ):
-        if name.startswith("TOYS_") or name in ("APP_VERSION", "APPRISE_URLS"):
+        if name.startswith("OKIMONO_") or name in ("APP_VERSION", "APPRISE_URLS"):
             monkeypatch.delenv(name)
-    monkeypatch.setenv("TOYS_DATA", str(tmp_path))
+    monkeypatch.setenv("OKIMONO_DATA", str(tmp_path))
     monkeypatch.setattr(phone.scheduler, "next_time", lambda *a: NEXT)
     s = config.load()
     db = open_db(s.common.db_path)

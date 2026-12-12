@@ -1,4 +1,4 @@
-# toys
+# okimono
 
 My statue and garage-kit collection, and a daily watch for new listings I might like.
 
@@ -11,7 +11,7 @@ My statue and garage-kit collection, and a daily watch for new listings I might 
 - **One card per statue**: when two shops list the same statue, even under different names, it
   is shown and mailed once, with every shop's price and link. The same photo in two shops is
   enough; otherwise a similar name and the model, looking at both photos, decide. If it
-  cannot say, both are shown. `python -m toys twins` links the picks already stored.
+  cannot say, both are shown. `python -m okimono twins` links the picks already stored.
 - **Ratings**: every listing can be rated Good, or Bad with a reason. The email opens with a
   link to its own listings at `/today`, each with the buttons; the model reads the latest
   ratings as examples when it judges new listings.
@@ -30,22 +30,22 @@ Built on [fieldkit](https://github.com/LukeEvansTech/fieldkit).
 ```sh
 pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -q
-python -m toys load collection collection.json
-python -m toys load profile profile.json
-python -m toys sweep --sample 4    # judge the 4 newest per shop: no mail, nothing marked seen
-python -m toys sweep               # the first one is the baseline: stored, none of it announced
-python -m toys backlog --cap 400   # judge what the baseline stored; mail only the picks
-python -m toys twins --cap 40     # link stored picks that two shops list as one statue
-python -m toys push-test          # one test alert to every phone registered for alerts
-python -m toys serve
+python -m okimono load collection collection.json
+python -m okimono load profile profile.json
+python -m okimono sweep --sample 4    # judge the 4 newest per shop: no mail, nothing marked seen
+python -m okimono sweep               # the first one is the baseline: stored, none of it announced
+python -m okimono backlog --cap 400   # judge what the baseline stored; mail only the picks
+python -m okimono twins --cap 40     # link stored picks that two shops list as one statue
+python -m okimono push-test          # one test alert to every phone registered for alerts
+python -m okimono serve
 ```
 
-Settings are `TOYS_*` environment variables (`toys/config.py` and fieldkit's `Common`).
-The pages answer only to the host of `TOYS_PUBLIC_URL`, the names in `TOYS_ALLOWED_HOSTS`
+Settings are `OKIMONO_*` environment variables (`okimono/config.py` and fieldkit's `Common`).
+The pages answer only to the host of `OKIMONO_PUBLIC_URL`, the names in `OKIMONO_ALLOWED_HOSTS`
 (comma-separated) and localhost; with neither set any host is answered and a warning is logged.
 `/health` and `/metrics` answer under any host. A write a browser says came from another site is
 refused; a request with no browser headers (the phone app, a script) is not.
-Without `TOYS_LLM_URL` nothing is judged, so nothing is shown. The shops without a product feed
+Without `OKIMONO_LLM_URL` nothing is judged, so nothing is shown. The shops without a product feed
 need the `obscura` binary on `PATH`.
 The "New for you" alert also goes to the phone app through Apple's push service once
 `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY_B64` and `APNS_TOPIC` are all set; it opens the

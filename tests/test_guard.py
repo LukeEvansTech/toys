@@ -7,11 +7,11 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from toys import collection, config, profile, sweep
-from toys.db import open_db
-from toys.web import create_app
+from okimono import collection, config, profile, sweep
+from okimono.db import open_db
+from okimono.web import create_app
 
-HOST = "toys.example.test"
+HOST = "okimono.example.test"
 OURS = f"https://{HOST}"
 LIKES = {
     "franchises": {"Sky Pirates": 1},
@@ -41,9 +41,9 @@ WRITES = [
 def build(tmp_path, monkeypatch, **env):
     """The app with only the given settings: nothing inherited from the shell running the tests."""
     for name in list(os.environ):
-        if name.startswith("TOYS_") or name in ("APP_VERSION", "APPRISE_URLS"):
+        if name.startswith("OKIMONO_") or name in ("APP_VERSION", "APPRISE_URLS"):
             monkeypatch.delenv(name)
-    monkeypatch.setenv("TOYS_DATA", str(tmp_path))
+    monkeypatch.setenv("OKIMONO_DATA", str(tmp_path))
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     s = config.load()
@@ -57,14 +57,16 @@ def build(tmp_path, monkeypatch, **env):
 
 @pytest.fixture
 def guarded(tmp_path, monkeypatch):
-    return build(tmp_path, monkeypatch, TOYS_PUBLIC_URL=OURS, TOYS_ALLOWED_HOSTS="toys.internal")
+    return build(
+        tmp_path, monkeypatch, OKIMONO_PUBLIC_URL=OURS, OKIMONO_ALLOWED_HOSTS="okimono.internal"
+    )
 
 
 def test_an_unknown_host_is_refused_once_hosts_are_configured(guarded):
     app, _, _ = guarded
     assert TestClient(app, base_url="http://elsewhere.example").get("/").status_code == 400
     assert TestClient(app, base_url=OURS).get("/").status_code == 200
-    assert TestClient(app, base_url="http://toys.internal:8080").get("/").status_code == 200
+    assert TestClient(app, base_url="http://okimono.internal:8080").get("/").status_code == 200
     assert TestClient(app, base_url="http://localhost:8080").get("/").status_code == 200
 
 
@@ -80,7 +82,7 @@ def test_with_no_hosts_configured_any_host_is_answered_and_a_warning_says_so(
 ):
     with caplog.at_level(logging.WARNING):
         app, _, _ = build(tmp_path, monkeypatch)
-    assert "TOYS_ALLOWED_HOSTS" in caplog.text
+    assert "OKIMONO_ALLOWED_HOSTS" in caplog.text
     assert TestClient(app, base_url="http://anything.example").get("/").status_code == 200
 
 

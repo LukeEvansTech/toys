@@ -113,7 +113,7 @@ def mount(  # pylint: disable=too-many-locals
 ) -> None:
     api.mount(
         app,
-        name="toys",
+        name="okimono",
         version=s.common.version,
         db=db,
         next_run=lambda: scheduler.next_time(s.schedule, s.common.timezone),

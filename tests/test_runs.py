@@ -6,9 +6,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import runs
-from toys import config, sweep
-from toys.db import open_db
-from toys.web import create_app
+from okimono import config, sweep
+from okimono.db import open_db
+from okimono.web import create_app
 
 OURS = {"origin": "http://testserver", "sec-fetch-site": "same-origin"}
 
@@ -29,9 +29,9 @@ def fake_run(started):
 @pytest.fixture
 def made(tmp_path, monkeypatch):
     for name in list(os.environ):
-        if name.startswith("TOYS_") or name in ("APP_VERSION", "APPRISE_URLS"):
+        if name.startswith("OKIMONO_") or name in ("APP_VERSION", "APPRISE_URLS"):
             monkeypatch.delenv(name)
-    monkeypatch.setenv("TOYS_DATA", str(tmp_path))
+    monkeypatch.setenv("OKIMONO_DATA", str(tmp_path))
     s = config.load()
     db = open_db(s.common.db_path)
     started: list[str] = []
