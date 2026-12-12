@@ -3,7 +3,7 @@
 The worked example for the home cluster, kept as text here because the cluster repository is
 where these files are validated. Create each file below under
 `kubernetes/apps/custom/<app>/`, register the app in the namespace kustomization, and replace
-every `toys`. The model key is the last file: add it to `virtualkeys/kustomization.yaml` as
+every `okimono`. The model key is the last file: add it to `virtualkeys/kustomization.yaml` as
 well, or it is never applied and the app's secret cannot be built, and give it a row in the
 cluster's model-stack documentation.
 
@@ -11,8 +11,8 @@ cluster's model-stack documentation.
   so a mail client can load photos.
 - `prometheusrule.yaml` carries the two alerts every collector has. Set the age threshold from
   the schedule.
-- The 1Password item `toys` needs `PUSHOVER_USER_KEY`, `PUSHOVER_APP_TOKEN` and
-  `TOYS_MAIL_TO`.
+- The 1Password item is still named `toys`, the app's first name: other apps read the mail
+  address from it. It needs `PUSHOVER_USER_KEY`, `PUSHOVER_APP_TOKEN` and `TOYS_MAIL_TO`.
 
 ## Releasing a new version
 
@@ -29,7 +29,7 @@ the rollout afterwards, stay with a person.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: &app toys
+  name: &app okimono
   namespace: &namespace custom
 spec:
   commonMetadata:
@@ -44,15 +44,15 @@ spec:
     - name: onepassword-connect
       namespace: external-secrets
   interval: 1h
-  path: ./kubernetes/apps/custom/toys/app
+  path: ./kubernetes/apps/custom/okimono/app
   postBuild:
     substitute:
       APP: *app
       VOLSYNC_CAPACITY: 5Gi
       VOLSYNC_PUID: "65532"
       VOLSYNC_PGID: "65532"
-      HOMEPAGE_NAME: Toys
-      HOMEPAGE_ICON: /icons/dracula/toys.svg
+      HOMEPAGE_NAME: Okimono
+      HOMEPAGE_ICON: /icons/dracula/okimono.svg
       HOMEPAGE_DESCRIPTION: What it collects
   prune: true
   retryInterval: 2m
@@ -91,7 +91,7 @@ resources:
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
-  name: toys
+  name: okimono
 spec:
   interval: 1h
   layerSelector:
@@ -109,7 +109,7 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: toys
+  name: okimono
 spec:
   accessModes:
     - ReadWriteOnce
@@ -127,15 +127,15 @@ spec:
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: toys
+  name: okimono
 spec:
   interval: 1h
   chartRef:
     kind: OCIRepository
-    name: toys
+    name: okimono
   values:
     controllers:
-      toys:
+      okimono:
         annotations:
           reloader.stakater.com/auto: "true"
         # Recreate avoids a multi-attach deadlock on this RWO ceph-block PVC.
@@ -143,24 +143,24 @@ spec:
         containers:
           app:
             image:
-              repository: ghcr.io/lukeevanstech/toys
+              repository: ghcr.io/lukeevanstech/okimono
               tag: 0.1.0 # Renovate appends the digest
             env:
               TZ: ${TIMEZONE}
-              TOYS_DATA: /data
-              TOYS_PUBLIC_URL: https://toys.${SECRET_DOMAIN}
+              OKIMONO_DATA: /data
+              OKIMONO_PUBLIC_URL: https://okimono.${SECRET_DOMAIN}
               # One sweep a day; the mail goes out when it found something new.
-              TOYS_SCHEDULE: "0 7 * * *"
-              TOYS_TZ: Europe/London
-              TOYS_LLM_URL: http://litellm.ai.svc.cluster.local:4000/v1
-              TOYS_LLM_MODEL: claude
+              OKIMONO_SCHEDULE: "0 7 * * *"
+              OKIMONO_TZ: Europe/London
+              OKIMONO_LLM_URL: http://litellm.ai.svc.cluster.local:4000/v1
+              OKIMONO_LLM_MODEL: claude
               # The mail goes through the cluster relay; the LAN name matches its certificate.
-              # The recipient comes from the secret (TOYS_MAIL_TO).
-              TOYS_SMTP_HOST: smtp.${SECRET_DOMAIN}
-              TOYS_MAIL_FROM: noreply@${SECRET_DOMAIN}
+              # The recipient comes from the secret (OKIMONO_MAIL_TO).
+              OKIMONO_SMTP_HOST: smtp.${SECRET_DOMAIN}
+              OKIMONO_MAIL_FROM: noreply@${SECRET_DOMAIN}
             envFrom:
               - secretRef:
-                  name: toys-secret
+                  name: okimono-secret
             probes:
               liveness:
                 enabled: true
@@ -212,11 +212,11 @@ spec:
         annotations:
           gatus.home-operations.com/enabled: "true"
           gatus.home-operations.com/endpoint: |-
-            name: toys-service
+            name: okimono-service
             group: internal
-            url: http://toys.custom.svc.cluster.local:8080/health
+            url: http://okimono.custom.svc.cluster.local:8080/health
             conditions: ["[STATUS] == 200"]
-        controller: toys
+        controller: okimono
         ports:
           http:
             port: *port
@@ -232,10 +232,10 @@ spec:
             scrapeTimeout: 10s
     route:
       app:
-        # A second route would otherwise rename this one toys-app; the pocket-id component targets .
+        # A second route would otherwise rename this one okimono-app; the pocket-id component targets it.
         forceRename: "{{ .Release.Name }}"
         hostnames:
-          - "toys.${SECRET_DOMAIN}"
+          - "okimono.${SECRET_DOMAIN}"
         parentRefs:
           - name: envoy-internal
             namespace: network
@@ -245,7 +245,7 @@ spec:
         annotations:
           gatus.home-operations.com/enabled: "false"
         hostnames:
-          - "toys.${SECRET_DOMAIN}"
+          - "okimono.${SECRET_DOMAIN}"
         parentRefs:
           - name: envoy-internal
             namespace: network
@@ -259,7 +259,7 @@ spec:
                 port: *port
     persistence:
       data:
-        existingClaim: toys
+        existingClaim: okimono
         globalMounts:
           - path: /data
       tmp:
@@ -276,24 +276,25 @@ spec:
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: toys
+  name: okimono
 spec:
   secretStoreRef:
     kind: ClusterSecretStore
     name: onepassword-connect
   target:
-    name: toys-secret
+    name: okimono-secret
     template:
       engineVersion: v2
       data:
         # The app's own Pushover application.
         APPRISE_URLS: "pover://{{ .PUSHOVER_USER_KEY }}@{{ .PUSHOVER_APP_TOKEN }}"
         # A scoped model key (virtualkey.yaml), mirrored to the litellm item by its PushSecret.
-        TOYS_LLM_KEY: "{{ .LITELLM_TOYS_API_KEY }}"
+        OKIMONO_LLM_KEY: "{{ .LITELLM_OKIMONO_API_KEY }}"
         # The address stays in the vault.
-        TOYS_MAIL_TO: "{{ .TOYS_MAIL_TO }}"
+        OKIMONO_MAIL_TO: "{{ .TOYS_MAIL_TO }}"
   dataFrom:
     - extract:
+        # The item keeps the app's first name.
         key: toys
     - extract:
         key: litellm
@@ -307,35 +308,35 @@ spec:
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: toys
+  name: okimono
   namespace: custom
 spec:
   groups:
-    - name: toys
+    - name: okimono
       rules:
         # Alerts on the outcome, not process health: a sweep counts only when it read listings
         # and its mail did not fail. Sweeps run daily, so 36h is one missed sweep plus slack;
         # the 1h wait covers a fresh install, when the metric is 0 until the first sweep ends.
-        - alert: ToysNotDelivering
+        - alert: OkimonoNotDelivering
           annotations:
             summary: >-
-              toys has not completed a delivering sweep in over 36h, so its listings and
+              okimono has not completed a delivering sweep in over 36h, so its listings and
               its email are stale.
             description: >-
-              The last delivering toys sweep finished {{ $value | humanizeDuration }} ago.
+              The last delivering okimono sweep finished {{ $value | humanizeDuration }} ago.
               Check its home page for per-source coverage, or kubectl -n custom logs
-              deploy/toys.
+              deploy/okimono.
           expr: |-
-            time() - toys_last_success_timestamp_seconds > 129600
+            time() - okimono_last_success_timestamp_seconds > 129600
           for: 1h
           labels:
             severity: warning
-        - alert: ToysMetricsMissing
+        - alert: OkimonoMetricsMissing
           annotations:
             summary: >-
-              toys /metrics has not been scraped for 30m, so its sweeps are unmonitored.
+              okimono /metrics has not been scraped for 30m, so its sweeps are unmonitored.
           expr: |-
-            absent(toys_last_success_timestamp_seconds)
+            absent(okimono_last_success_timestamp_seconds)
           for: 30m
           labels:
             severity: warning
@@ -349,14 +350,14 @@ spec:
 apiVersion: litellm.home-operations.com/v1alpha1
 kind: LiteLLMVirtualKey
 metadata:
-  name: toys
+  name: okimono
   namespace: ai
 spec:
   # Cross-namespace key: PushSecret mirrors it to the litellm 1Password item
   # (docs/docs/architecture/ai-llm-stack.md In-cluster consumers).
   proxyRef: litellm
-  keyAlias: toys
-  secretName: litellm-key-toys
+  keyAlias: okimono
+  secretName: litellm-key-okimono
   secretKey: api-key
   # Say what the app asks and how often, and add a maxBudget.
   models:
@@ -366,7 +367,7 @@ spec:
 apiVersion: external-secrets.io/v1alpha1
 kind: PushSecret
 metadata:
-  name: toys
+  name: okimono
   namespace: ai
 spec:
   refreshInterval: 1h
@@ -375,12 +376,12 @@ spec:
       kind: ClusterSecretStore
   selector:
     secret:
-      name: litellm-key-toys
+      name: litellm-key-okimono
   updatePolicy: Replace
   data:
     - match:
         secretKey: api-key
         remoteRef:
           remoteKey: litellm
-          property: LITELLM_TOYS_API_KEY
+          property: LITELLM_OKIMONO_API_KEY
 ```

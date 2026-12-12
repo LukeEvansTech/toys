@@ -1,5 +1,5 @@
 [project]
-name = "toys"
+name = "okimono"
 version = "0.4.1"
 description = "Statue and garage-kit collection, and a watch for new listings"
 requires-python = ">=3.12"

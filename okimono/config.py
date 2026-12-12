@@ -28,11 +28,11 @@ class Settings:
 
 def load() -> Settings:
     s = Settings(
-        common=Common.load("TOYS"),
-        schedule=env_str("TOYS_SCHEDULE", "0 7 * * *"),
-        judge_cap=env_int("TOYS_JUDGE_CAP", 80),
-        twin_cap=env_int("TOYS_TWIN_CAP", 40),
-        allowed_hosts=env_str("TOYS_ALLOWED_HOSTS"),
+        common=Common.load("OKIMONO"),
+        schedule=env_str("OKIMONO_SCHEDULE", "0 7 * * *"),
+        judge_cap=env_int("OKIMONO_JUDGE_CAP", 80),
+        twin_cap=env_int("OKIMONO_TWIN_CAP", 40),
+        allowed_hosts=env_str("OKIMONO_ALLOWED_HOSTS"),
     )
     s.img_dir.mkdir(parents=True, exist_ok=True)
     return s

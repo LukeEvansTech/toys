@@ -18,7 +18,7 @@ from fieldkit import collect, net
 
 # Say who is asking. A shop that refuses a client pretending to be a browser answers one that
 # names itself, and a shop that refuses this one is not read at all.
-UA = "toys/1 (+https://github.com/LukeEvansTech/toys)"
+UA = "okimono/1 (+https://github.com/LukeEvansTech/okimono)"
 net.set_agent(UA)
 
 Job = tuple[str, Callable[[], list[collect.Item]]]

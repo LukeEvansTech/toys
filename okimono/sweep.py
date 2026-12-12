@@ -343,7 +343,7 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     """(html, text, photos) for the mail and for its copy on the web."""
     c = s.common
     photos = mail.Photos(domain=c.name, limit=MAX_PICKS + MAX_REST + 1)
-    photos.add("icon", design.icon_jpeg("toys"))
+    photos.add("icon", design.icon_jpeg("okimono"))
     for r, side in [(r, 640) for r in picks] + [(r, 320) for r in rest]:
         if r["photo"]:
             photos.add(r["photo"], mail.thumb(s.img_dir / r["photo"], side))
@@ -356,12 +356,12 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         "heading": heading,
         "summary": summary,
         "date": f"{today(c.timezone):%a %d %b}",
-        "d": design.mail("toys"),
+        "d": design.mail("okimono"),
         # Only a mail with listings is saved as a web copy; the weekly heartbeat is not.
         "web": (
             (c.link("/mail"), "Read this on the web")
             if picks or rest
-            else (c.link("/new"), "Open Toys")
+            else (c.link("/new"), "Open Okimono")
         ),
     }
     # Where the mail's listings are rated; only a mail with listings has any.
@@ -369,7 +369,9 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     ctx["link"] = c.link
     tpl = ENV.get_template("mail.html")
     html = tpl.render(src=photos.src, icon=photos.src("icon"), **ctx)
-    web = tpl.render(src=lambda k: f"/img/{k}" if k else "", icon="/design/icons/toys.svg", **ctx)
+    web = tpl.render(
+        src=lambda k: f"/img/{k}" if k else "", icon="/design/icons/okimono.svg", **ctx
+    )
     text = "\n".join(
         [subject, ""]
         + [
@@ -396,7 +398,7 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
     if not picks and not rest:
         return "nothing new"
     day = today(c.timezone)
-    subject = f"Toys: {len(picks)} for you, {len(rest)} other new ({day:%d %b})"
+    subject = f"Okimono: {len(picks)} for you, {len(rest)} other new ({day:%d %b})"
     html, text, photos, web = render(
         s,
         picks,
@@ -420,7 +422,7 @@ def deliver(db: DB, s: Settings, run_id: int, sorted_: dict, send: bool) -> str:
         html,
         text,
         photos,
-        "Toys",
+        "Okimono",
     )
     if result == "sent":
         db.put(LAST_MAIL, saved | {"at": runs.now(), "sent": True})
@@ -457,7 +459,7 @@ def heartbeat(db: DB, s: Settings, run_id: int, notes: list[str]) -> str:
     week = f"{day.isocalendar().year}-{day.isocalendar().week}"
     if not c.mail_on or day.weekday() != 0 or db.get(HEARTBEAT, "") == week:
         return "nothing new"
-    subject = f"Toys: nothing new, still running ({day:%d %b})"
+    subject = f"Okimono: nothing new, still running ({day:%d %b})"
     cover = runs.coverage(db, run_id)
     html, text, photos, _ = render(
         s, [], [], cover, notes, subject, "Nothing new", "The watch is still running."
@@ -471,7 +473,7 @@ def heartbeat(db: DB, s: Settings, run_id: int, notes: list[str]) -> str:
         html,
         text,
         photos,
-        "Toys",
+        "Okimono",
     )
     if result == "sent":
         db.put(HEARTBEAT, week)

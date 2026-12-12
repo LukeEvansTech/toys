@@ -35,14 +35,14 @@ TABS = [
 def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = False) -> FastAPI:
     db = opened or open_db(s.common.db_path)
     app = FastAPI(
-        title="toys",
+        title="okimono",
         docs_url=None,
         redoc_url=None,
         # No login here, so no CSRF cookie: a write another site made the browser send is refused.
         dependencies=[Depends(guard.same_origin)],
     )
     hosts = guard.allowed_hosts(s.allowed_hosts, s.common.public_url)
-    guard.warn_if_open(hosts, setting="TOYS_ALLOWED_HOSTS")
+    guard.warn_if_open(hosts, setting="OKIMONO_ALLOWED_HOSTS")
     app.add_middleware(guard.HostGuard, hosts=hosts)
     design.mount(app)
     tpl = Jinja2Templates(directory=HERE / "templates")
@@ -57,7 +57,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     tpl.env.globals.update(
         NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS, REASONS=list(votes.REASONS.items())
     )
-    pages.register(tpl.env, "toys", TABS, tz=s.common.timezone)
+    pages.register(tpl.env, "okimono", TABS, tz=s.common.timezone)
     pages.errors(app, tpl, version=s.common.version)
 
     def mail_tone(row) -> str | None:
@@ -305,7 +305,7 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
     delivered = runs.DELIVERED + " AND alerts NOT LIKE 'failed%' AND alerts != 'off'"
     metrics.mount(
         app,
-        "toys",
+        "okimono",
         s.common.version,
         lambda: runs.last_success(db, delivered),
         lambda: {
