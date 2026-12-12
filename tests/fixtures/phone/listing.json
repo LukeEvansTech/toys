@@ -19,6 +19,41 @@
     }
   ],
   "shops_word": "2 shops",
+  "vote": {
+    "rating": "good",
+    "reasons": [],
+    "word": "Good"
+  },
+  "reasons": [
+    {
+      "key": "character",
+      "word": "Not a character I collect"
+    },
+    {
+      "key": "franchise",
+      "word": "Not a franchise I collect"
+    },
+    {
+      "key": "style",
+      "word": "Not a style I like"
+    },
+    {
+      "key": "price",
+      "word": "Too expensive"
+    },
+    {
+      "key": "size",
+      "word": "Wrong size or scale"
+    },
+    {
+      "key": "owned",
+      "word": "Already have it"
+    },
+    {
+      "key": "other",
+      "word": "Other"
+    }
+  ],
   "url": "https://shop.example/1",
   "verdict": "For you",
   "facts": [

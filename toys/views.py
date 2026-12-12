@@ -9,7 +9,7 @@ from fieldkit import pages
 from fieldkit.db import DB
 from fieldkit.llm import LLM
 
-from . import collection, sweep, twins
+from . import collection, sweep, twins, votes
 from .config import Settings
 
 FACT_LABELS = {
@@ -70,17 +70,39 @@ def parcel_line(p: dict) -> str:
     return " · ".join(parts)
 
 
-def new_cards(db: DB) -> dict[str, list[dict]]:
-    """New's cards, one per statue, split into its two parts."""
-    shown = db.all(
-        "SELECT * FROM listings WHERE judged IS NOT NULL AND dropped = 0"
-        " ORDER BY first_seen DESC, liked DESC, name LIMIT 300"
-    )
-    cards = twins.cards(db, [dict(r) for r in shown])
+def _cards(db: DB, rows: list) -> dict[str, list[dict]]:
+    """These listings as cards, one per statue with Luke's rating of it, in New's two parts."""
+    cards = twins.cards(db, [dict(r) for r in rows])
+    # shortcut: a rating shows on the listing that stood for the statue when it was rated;
+    # key it by the statue if a group's first listing ever changes under a rating.
+    rated = votes.of(db, [r["id"] for r in cards])
+    cards = [r | {"vote": rated.get(r["id"])} for r in cards]
     return {
         "picks": [r for r in cards if (r["liked"] or 0) >= 2],
         "other": [r for r in cards if (r["liked"] or 0) < 2],
     }
+
+
+SHOWN = "SELECT * FROM listings WHERE judged IS NOT NULL AND dropped = 0"
+NEWEST = " ORDER BY first_seen DESC, liked DESC, name"
+# How many of the newest listings New holds.
+NEW_LIMIT = 300
+
+
+def new_cards(db: DB) -> dict[str, list[dict]]:
+    """New's cards, one per statue, split into its two parts."""
+    return _cards(db, db.all(f"{SHOWN}{NEWEST} LIMIT ?", NEW_LIMIT))
+
+
+def last_mail_cards(db: DB) -> dict:
+    """The last mail's listings as New shows them, there to be rated: when it was made, and
+    its cards in New's two parts. Read by the mail's own ids, so a mail of older listings
+    (a backlog) is whole."""
+    m = db.get(sweep.LAST_MAIL, None) or {}
+    ids = list(m.get("ids", []))
+    marks = ",".join("?" * len(ids))
+    rows = db.all(f"{SHOWN} AND id IN ({marks}){NEWEST}", *ids) if ids else []
+    return {"at": m.get("at")} | _cards(db, rows)
 
 
 def waiting(db: DB) -> int:
@@ -101,6 +123,7 @@ def listing(db: DB, s: Settings, listing_id: int) -> dict | None:
         return None
     return {
         "r": r,
+        "vote": votes.of(db, [listing_id]).get(listing_id),
         "shops": twins.cards(db, [dict(r)])[0]["shops"],
         "photos": detail.get("photos") or ([r["photo"]] if r["photo"] else []),
         "facts": [(FACT_LABELS[k], v) for k, v in (detail.get("facts") or {}).items()],

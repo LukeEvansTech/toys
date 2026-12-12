@@ -12,7 +12,7 @@ from fieldkit import api, scheduler
 from fieldkit.db import DB
 from pydantic import BaseModel
 
-from . import collection, profile, views
+from . import collection, profile, views, votes
 from .config import Settings
 
 
@@ -26,6 +26,15 @@ class LikesForm(BaseModel):
     characters: list[Characters]
     never: str
     notes: str
+
+
+class VoteForm(BaseModel):
+    rating: str
+    reasons: list[str] = []
+
+
+def reasons() -> list[dict[str, str]]:
+    return [{"key": k, "word": w} for k, w in votes.REASONS.items()]
 
 
 def photo(name: str) -> str | None:
@@ -52,6 +61,7 @@ def card(r: dict) -> dict[str, Any]:
         "photo": photo(r["photo"]),
         "shops": [shop(x) for x in shops],
         "shops_word": f"{len(shops)} shops" if len(shops) > 1 else "",
+        "vote": r.get("vote"),
     }
 
 
@@ -134,7 +144,8 @@ def mount(  # pylint: disable=too-many-locals
             raise api.Problem(404, "No listing by that id, or it is no longer shown.")
         r = dict(shown["r"])
         group = "picks" if (r["liked"] or 0) >= 2 else "other"
-        return card(r | {"shops": shown["shops"]}) | {
+        return card(r | {"shops": shown["shops"], "vote": shown["vote"]}) | {
+            "reasons": reasons(),
             "url": views.web_link(r["url"]),
             "verdict": views.NEW_GROUPS[group],
             "facts": [{"label": k, "value": v} for k, v in shown["facts"]],
@@ -143,6 +154,37 @@ def mount(  # pylint: disable=too-many-locals
             "text": [line for line in shown["text"].splitlines() if line.strip()],
             "tags": shown["tags"],
         }
+
+    @app.get("/api/v1/today")
+    def today() -> dict[str, Any]:
+        mail = views.last_mail_cards(db)
+        return {
+            "mailed": api.iso(mail["at"]) if mail["at"] else None,
+            "reasons": reasons(),
+            # New's two parts under the page's words, each holding what the mail had of it
+            "groups": [
+                {"key": k, "word": w, "items": [card(r) for r in mail[k]]}
+                for k, w in views.NEW_GROUPS.items()
+            ],
+        }
+
+    def rated(listing_id: int) -> dict[str, Any]:
+        return {"vote": votes.of(db, [listing_id]).get(listing_id)}
+
+    @app.put("/api/v1/listings/{listing_id}/vote")
+    def save_vote(listing_id: int, form: VoteForm) -> dict[str, Any]:
+        if not votes.shown(db, listing_id):
+            raise api.Problem(404, "No listing by that id, or it is no longer shown.")
+        try:
+            votes.put(db, listing_id, form.rating, form.reasons)
+        except ValueError as e:
+            raise api.Problem(422, str(e)) from e
+        return rated(listing_id)
+
+    @app.delete("/api/v1/listings/{listing_id}/vote")
+    def clear_vote(listing_id: int) -> dict[str, Any]:
+        votes.clear(db, listing_id)
+        return rated(listing_id)
 
     @app.get("/api/v1/shelf")
     def shelf(show: str = "", franchise: str = "", vendor: str = "", q: str = "") -> dict:

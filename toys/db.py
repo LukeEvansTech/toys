@@ -52,6 +52,17 @@ CREATE TABLE IF NOT EXISTS piece_photos (
     -- The link the photo was fetched from; a link that differs is still owed a fetch.
     fetched TEXT NOT NULL DEFAULT ''
 );
+-- Luke's own rating of a listing, 'good' or 'bad'; reasons is a JSON list of votes.REASONS
+-- keys, empty unless bad. Kept by the listing shown when it was rated.
+CREATE TABLE IF NOT EXISTS votes (
+    listing_id INTEGER PRIMARY KEY,
+    rating TEXT NOT NULL,
+    reasons TEXT NOT NULL DEFAULT '[]',
+    at TEXT NOT NULL,
+    -- The listing's name when it was rated: what the judge is shown, whatever a shop renames
+    -- it to later.
+    name TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS collection (
     id TEXT PRIMARY KEY,
     item TEXT NOT NULL,

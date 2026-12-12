@@ -15,7 +15,8 @@
           "price": "£1,150.00"
         }
       ],
-      "shops_word": ""
+      "shops_word": "",
+      "vote": null
     },
     {
       "id": 1,
@@ -37,7 +38,12 @@
           "price": "No price shown"
         }
       ],
-      "shops_word": "2 shops"
+      "shops_word": "2 shops",
+      "vote": {
+        "rating": "good",
+        "reasons": [],
+        "word": "Good"
+      }
     },
     {
       "id": 7,
@@ -54,7 +60,8 @@
           "price": "£299.00"
         }
       ],
-      "shops_word": ""
+      "shops_word": "",
+      "vote": null
     },
     {
       "id": 9,
@@ -71,7 +78,8 @@
           "price": "£299.00"
         }
       ],
-      "shops_word": ""
+      "shops_word": "",
+      "vote": null
     },
     {
       "id": 3,
@@ -88,7 +96,8 @@
           "price": "£299.00"
         }
       ],
-      "shops_word": ""
+      "shops_word": "",
+      "vote": null
     }
   ],
   "page": 1,

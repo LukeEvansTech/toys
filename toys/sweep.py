@@ -21,7 +21,7 @@ from fieldkit.db import DB
 from fieldkit.llm import LLM
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import judge, profile, sources, twins
+from . import judge, profile, sources, twins, votes
 from .config import Settings
 
 log = logging.getLogger(__name__)
@@ -364,6 +364,8 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             else (c.link("/new"), "Open Toys")
         ),
     }
+    # Where the mail's listings are rated; only a mail with listings has any.
+    ctx["rate"] = c.link("/today") if picks or rest else ""
     ctx["link"] = c.link
     tpl = ENV.get_template("mail.html")
     html = tpl.render(src=photos.src, icon=photos.src("icon"), **ctx)
@@ -375,6 +377,7 @@ def render(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             for r in picks + rest
             for m in r.get("shops", [r])
         ]
+        + (["", f"Rate these listings: {ctx['rate']}"] if ctx["rate"] else [])
         + [""]
         + notes
         + cover
@@ -519,7 +522,7 @@ def backlog(db: DB, s: Settings, cap: int, notify_on: bool = True) -> str:
 def _backlog(db: DB, s: Settings, cap: int, notify_on: bool) -> str:
     c = s.common
     model = LLM(c.llm_url, c.llm_key, c.llm_model)
-    prof = profile.load(db)
+    prof = profile.load(db) | {"ratings": votes.for_prompt(db)}
     asked = answered = 0
     for r in map(dict, db.all(WAITING)):
         if asked >= cap:
@@ -633,7 +636,7 @@ def _run(db: DB, s: Settings, trigger: str, notify_on: bool, sample: int) -> int
                 owed = pending(db, got.name, set(read[got.name]))
                 new += owed
                 read[got.name] += [i.key for i in owed]
-        prof = profile.load(db)
+        prof = profile.load(db) | {"ratings": votes.for_prompt(db)}
         sorted_ = judge_new(db, s, model, prof, new)
         again = (0, 0)
         if not sample:

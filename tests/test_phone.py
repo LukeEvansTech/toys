@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from fieldkit import runs
-from toys import collection, config, phone, profile, sweep
+from toys import collection, config, phone, profile, sweep, views, votes
 from toys.db import open_db
 from toys.web import create_app
 
@@ -127,6 +127,10 @@ def seed(db):
     listing(db, 7, "Sample Figures", "Gull and Captain Wren duo", 3)
     listing(db, 8, "Example Collectibles", "Captain Wren 1/4 premium", 2, price="£1,150.00")
     listing(db, 9, "Sample Figures", "Gull night version", 2)
+    # the last mail held two picks (one of them a statue two shops list) and one other
+    db.put(sweep.LAST_MAIL, {"ids": [1, 2, 4, 7], "at": "2026-01-02 07:03:00", "sent": True})
+    votes.put(db, 1, "good")
+    votes.put(db, 4, "bad", ["price", "character"])
     collection.set_photo(db, "P001", "s1.jpg")
     collection.set_photo(db, "P002", "s2.jpg")
     db.run(
@@ -150,6 +154,7 @@ def seed(db):
         ("/api/v1/new/picks", "new-picks.json"),
         ("/api/v1/new/other", "new-other.json"),
         ("/api/v1/listings/1", "listing.json"),
+        ("/api/v1/today", "today.json"),
         ("/api/v1/shelf", "shelf.json"),
         ("/api/v1/collection", "collection.json"),
         ("/api/v1/collection?show=open", "collection-open.json"),
@@ -299,3 +304,91 @@ def test_a_piece_is_worded_as_its_page_words_it(made):
     assert "Sat 20 Dec 2025" in page and "Chase: no dispatch date" in page
     shelf = client.get("/").text
     assert "Chase: no dispatch date" in shelf and "chase: no dispatch date" not in shelf
+
+
+def test_a_listing_is_rated_from_the_phone(made):
+    client, db, _ = made
+    seed(db)
+    bad = client.put("/api/v1/listings/7/vote", json={"rating": "bad", "reasons": ["style"]})
+    assert bad.json() == fixture("vote.json")
+    assert client.get("/api/v1/today").json()["groups"][0]["items"][1]["vote"] == bad.json()["vote"]
+    # good replaces it and carries no reason; clearing leaves none
+    good = client.put("/api/v1/listings/7/vote", json={"rating": "good", "reasons": ["style"]})
+    assert good.json()["vote"] == {"rating": "good", "reasons": [], "word": "Good"}
+    assert client.delete("/api/v1/listings/7/vote").json() == {"vote": None}
+    assert votes.of(db, [7]) == {}
+
+
+@pytest.mark.parametrize(
+    "listing_id, body, status",
+    [
+        (7, {"rating": "bad", "reasons": []}, 422),  # bad says why
+        (7, {"rating": "bad", "reasons": ["made up"]}, 422),
+        (7, {"rating": "great"}, 422),
+        (5, {"rating": "good"}, 404),  # dropped: it has no page
+        (6, {"rating": "good"}, 404),  # not judged yet
+        (99, {"rating": "good"}, 404),
+    ],
+)
+def test_a_rating_that_is_not_one_changes_nothing(made, listing_id, body, status):
+    client, db, _ = made
+    seed(db)
+    before = db.all("SELECT * FROM votes ORDER BY listing_id")
+    refused = client.put(f"/api/v1/listings/{listing_id}/vote", json=body)
+    assert refused.status_code == status and refused.json()["error"]
+    assert db.all("SELECT * FROM votes ORDER BY listing_id") == before
+
+
+def test_the_last_mail_is_rated_on_its_page(made):
+    client, db, _ = made
+    seed(db)
+    page = client.get("/today").text
+    # the mail's cards only, each with its buttons, showing what is on record
+    assert page.count('<form class="rating"') == 3 and "Gull night version" not in page
+    assert 'action="/listing/1/vote"' in page and 'value="good" aria-pressed="true"' in page
+    assert "Bad: Not a character I collect, Too expensive" in page
+    assert '<form class="rating"' not in client.get("/new").text
+    form = {"rating": "bad:style", "return": "/today"}
+    went = client.post("/listing/7/vote", data=form, follow_redirects=False)
+    assert (went.status_code, went.headers["location"]) == (303, "/today#l7")
+    assert votes.of(db, [7])[7]["reasons"] == ["style"]
+    # a second reason is added, and pressing each again takes it away, the last one clearing
+    client.post("/listing/7/vote", data={"rating": "bad:price"})
+    assert votes.of(db, [7])[7]["word"] == "Bad: Not a style I like, Too expensive"
+    client.post("/listing/7/vote", data={"rating": "bad:style"})
+    back = client.post("/listing/7/vote", data={"rating": "bad:price"}, follow_redirects=False)
+    assert back.headers["location"] == "/listing/7" and votes.of(db, [7]) == {}
+    # pressing Good twice sets and clears; what is not shown or not a rating is refused
+    client.post("/listing/7/vote", data={"rating": "good"})
+    assert votes.of(db, [7])[7]["rating"] == "good"
+    client.post("/listing/7/vote", data={"rating": "good"})
+    assert votes.of(db, [7]) == {}
+    assert client.post("/listing/5/vote", data={"rating": "good"}).status_code == 404
+    assert client.post("/listing/7/vote", data={"rating": "bad:made up"}).status_code == 400
+    assert 'action="/listing/7/vote"' in client.get("/listing/7").text
+
+
+def test_the_judge_reads_the_latest_ratings(made):
+    _, db, _ = made
+    seed(db)
+    assert votes.for_prompt(db) == [
+        {
+            "name": "Robot pilot",
+            "shop": "Example Collectibles",
+            "rating": "bad",
+            "why": ["Not a character I collect", "Too expensive"],
+        },
+        {"name": "Captain Wren on deck", "shop": "Example Collectibles", "rating": "good"},
+    ]
+    # a shop's later rename does not put the rating on a name that was never rated
+    db.run("UPDATE listings SET name = 'Grim Baron' WHERE id = 1")
+    assert votes.for_prompt(db)[1]["name"] == "Captain Wren on deck"
+
+
+def test_the_last_mail_is_whole_however_old_its_listings(made, monkeypatch):
+    client, db, _ = made
+    seed(db)
+    monkeypatch.setattr(views, "NEW_LIMIT", 0)  # New holds none of them
+    assert client.get("/api/v1/new/picks").json()["items"] == []
+    groups = client.get("/api/v1/today").json()["groups"]
+    assert [[c["id"] for c in g["items"]] for g in groups] == [[1, 7], [4]]

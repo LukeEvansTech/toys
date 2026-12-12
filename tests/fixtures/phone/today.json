@@ -1,0 +1,114 @@
+{
+  "mailed": "2026-01-02T07:03:00Z",
+  "reasons": [
+    {
+      "key": "character",
+      "word": "Not a character I collect"
+    },
+    {
+      "key": "franchise",
+      "word": "Not a franchise I collect"
+    },
+    {
+      "key": "style",
+      "word": "Not a style I like"
+    },
+    {
+      "key": "price",
+      "word": "Too expensive"
+    },
+    {
+      "key": "size",
+      "word": "Wrong size or scale"
+    },
+    {
+      "key": "owned",
+      "word": "Already have it"
+    },
+    {
+      "key": "other",
+      "word": "Other"
+    }
+  ],
+  "groups": [
+    {
+      "key": "picks",
+      "word": "For you",
+      "items": [
+        {
+          "id": 1,
+          "name": "Captain Wren on deck",
+          "source": "Example Collectibles",
+          "price": "£299.00",
+          "reason": "Captain Wren on deck matches a character you collect",
+          "first_seen": "2026-01-02T07:01:00Z",
+          "photo": "/img/p1.jpg",
+          "shops": [
+            {
+              "source": "Example Collectibles",
+              "url": "https://shop.example/1",
+              "price": "£299.00"
+            },
+            {
+              "source": "Sample Figures",
+              "url": "https://shop.example/2",
+              "price": "No price shown"
+            }
+          ],
+          "shops_word": "2 shops",
+          "vote": {
+            "rating": "good",
+            "reasons": [],
+            "word": "Good"
+          }
+        },
+        {
+          "id": 7,
+          "name": "Gull and Captain Wren duo",
+          "source": "Sample Figures",
+          "price": "£299.00",
+          "reason": "Gull and Captain Wren duo matches a character you collect",
+          "first_seen": "2026-01-02T07:07:00Z",
+          "photo": "/img/p7.jpg",
+          "shops": [
+            {
+              "source": "Sample Figures",
+              "url": "https://shop.example/7",
+              "price": "£299.00"
+            }
+          ],
+          "shops_word": "",
+          "vote": null
+        }
+      ]
+    },
+    {
+      "key": "other",
+      "word": "Other new listings",
+      "items": [
+        {
+          "id": 4,
+          "name": "Robot pilot",
+          "source": "Example Collectibles",
+          "price": "£299.00",
+          "reason": "",
+          "first_seen": "2026-01-02T07:04:00Z",
+          "photo": "/img/p4.jpg",
+          "shops": [
+            {
+              "source": "Example Collectibles",
+              "url": "",
+              "price": "£299.00"
+            }
+          ],
+          "shops_word": "",
+          "vote": {
+            "rating": "bad",
+            "reasons": ["character", "price"],
+            "word": "Bad: Not a character I collect, Too expensive"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -12,6 +12,9 @@ My statue and garage-kit collection, and a daily watch for new listings I might 
   is shown and mailed once, with every shop's price and link. The same photo in two shops is
   enough; otherwise a similar name and the model, looking at both photos, decide. If it
   cannot say, both are shown. `python -m toys twins` links the picks already stored.
+- **Ratings**: every listing can be rated Good, or Bad with a reason. The email opens with a
+  link to its own listings at `/today`, each with the buttons; the model reads the latest
+  ratings as examples when it judges new listings.
 - **A page per listing**: the shop's photos (up to 12, at up to 1600 pixels), with the scale,
   size, deposit and release date its description states.
 - **Likes**: the characters I collect per franchise and the ones I never want, edited in the app.
