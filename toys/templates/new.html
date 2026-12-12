@@ -1,7 +1,8 @@
 {% extends "base.html" %}{% import "fieldkit_page.html" as fkp %}
-{% block title %}New{% endblock %}
+{% set rate = mailed is defined %}
+{% block title %}{{ "The last mail" if rate else "New" }}{% endblock %}
 {% macro cell(r) -%}
-<li class="cell">
+<li class="cell"{% if rate %} id="l{{ r.id }}"{% endif %}>
   <a class="cell-link" href="/listing/{{ r.id }}">
     <span class="cell-head"><span>{{ r.source }}</span><span class="num">{{ fkp.when(r.first_seen, relative=true) }}</span></span>
     <span class="ph">{% if r.photo %}<img src="/img/{{ r.photo }}" alt="" loading="lazy" decoding="async">{% else %}<span class="no-ph">No photo</span>{% endif %}</span>
@@ -12,18 +13,24 @@
   {% if r.shops and r.shops | length > 1 %}
   <ul class="plain small">{% for x in r.shops %}<li class="between"><a href="{{ x.url }}" rel="noopener noreferrer">{{ x.source }}</a><span class="num">{{ x.price | price }}</span></li>{% endfor %}</ul>
   {% endif %}
+  {% if rate %}{{ fkp.rating("/listing/" ~ r.id ~ "/vote", r.vote.rating if r.vote else "", REASONS, r.vote.reasons if r.vote else [], fields={"return": "/today"}) }}{% endif %}
 </li>
 {%- endmacro %}
 {% block main %}
-{% if not picks and not rest %}
+{% if rate %}
+{% call fkp.page_head("The last mail", level=1, crumbs=[("New", "/new")]) %}{% if mailed %}<span class="muted">Made {{ fkp.when(mailed, relative=true) }}</span>{% endif %}{% endcall %}
+<p class="muted">Rate a listing Good, or Bad with why. The model reads your latest ratings when it judges new listings.</p>
+{% if not picks and not rest %}<div class="panel">{{ fkp.empty("No mail to rate", "The listings of the last mail show here once a sweep has made one." if not mailed else "The listings of the last mail are no longer shown.", "Open New", "/new") }}</div>{% endif %}
+{% elif not picks and not rest %}
 <div class="panel">{{ fkp.empty("No new listings to show yet", "A shop's first read is a baseline, so listings appear from the first sweep after it that finds something new." ~ (" " ~ fk.count(waiting, "listing", sep=true) ~ " " ~ ("is" if waiting == 1 else "are") ~ " on record from the baseline." if waiting else "")) }}</div>
 {% endif %}
+{% if not rate and (picks or rest) %}<p><a class="btn" href="/today">Rate the last mail</a></p>{% endif %}
 {% if picks %}
 {{ fkp.page_head(NEW_GROUPS.picks, picks | length) }}
 <ul class="grid grid-big">{% for r in picks %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% if rest %}
 {{ fkp.page_head(NEW_GROUPS.other, rest | length) }}
-<ul class="grid">{% for r in rest %}{{ cell(r) }}{% endfor %}</ul>
+<ul class="grid{{ ' grid-big' if rate }}">{% for r in rest %}{{ cell(r) }}{% endfor %}</ul>
 {% endif %}
 {% endblock %}

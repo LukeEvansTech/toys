@@ -704,8 +704,11 @@ def test_pages_mail_and_alert_follow_the_shared_design(env, monkeypatch):
     mail = client.get("/mail").text
     assert "1 for you, 0 other new" in mail and "Open listing" in mail and "#b0147a" in mail
     assert "/mail" in mail and "Read this on the web" in mail
+    # the mail opens with the way to rate it, and the page it links to holds its listing
+    assert mail.index('href="https://toys.example.test/today"') < mail.index("Turtle statue")
+    assert "Rate these listings" in mail and "Turtle statue" in client.get("/today").text
     heartbeat = sweep.render(s, [], [], [], [], "Toys: nothing new", "Nothing new")[0]
-    assert "Open Toys" in heartbeat and "/mail" not in heartbeat
+    assert "Open Toys" in heartbeat and "/mail" not in heartbeat and "/today" not in heartbeat
 
 
 KAIO = "Legend Of Zelda Singularity Studio Link Resin Statue"

@@ -15,7 +15,12 @@
           "price": "£299.00"
         }
       ],
-      "shops_word": ""
+      "shops_word": "",
+      "vote": {
+        "rating": "bad",
+        "reasons": ["character", "price"],
+        "word": "Bad: Not a character I collect, Too expensive"
+      }
     }
   ],
   "page": 1,

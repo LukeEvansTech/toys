@@ -6,6 +6,7 @@ holds what the code does not say.
 - Pipeline: `toys/sweep.py` `run()` (sources, store, new since last time, rules, model, mail and
   alert, then mark seen). Rules: `profile.py`. Model prompts and verdict parsing: `judge.py`.
   The collection: `collection.py`. Sources: `sources.py`. Pages: `web.py` and `templates/`.
+  Luke's own ratings of listings: `votes.py`.
   The phone's JSON under `/api/v1`: `phone.py`. What a page shows and its words live once in
   `views.py`, read by the pages and the JSON alike; `tests/fixtures/phone/` holds the recorded
   answers the iPhone app decodes. The scheduler, storage
@@ -35,6 +36,12 @@ holds what the code does not say.
   is not marked seen; a keyword hit hides a listing before any model call.
 - **What Luke owns, paid and likes is not in this repository.** It is loaded into the database
   (`python -m toys load`, or the Runs page). Tests use made-up records only.
+- **A rating is Luke's, and only of what is shown.** `votes` holds one per listing: good, or
+  bad with a reason from `votes.REASONS` at least. The page's buttons toggle (`votes.click`),
+  the phone sets the end state (`votes.put`), and both refuse a listing with no page. The
+  judge is shown the latest `PROMPT_CAP` as examples: they move `like` by one at most and
+  never change `drop`. `/today` is the last mail's listings with the buttons; the mail links
+  to it.
 - **Shop text is data.** Descriptions are stored as plain text and prompts say to ignore
   instructions in them; a model answer is used only when it has the asked-for shape.
 - **One statue, many shops.** `toys/twins.py` groups listings from different shops through

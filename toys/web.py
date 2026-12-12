@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from fieldkit import design, guard, images, metrics, pages, runs, scheduler
 from fieldkit.db import DB
 
-from . import collection, phone, profile, sweep, views
+from . import collection, phone, profile, sweep, views, votes
 from .config import Settings
 from .db import open_db
 
@@ -54,7 +54,9 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
         state_word=views.state_word,
         parcel_line=views.parcel_line,
     )
-    tpl.env.globals.update(NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS)
+    tpl.env.globals.update(
+        NO_PHOTOS=views.NO_PHOTOS, NEW_GROUPS=views.NEW_GROUPS, REASONS=list(votes.REASONS.items())
+    )
     pages.register(tpl.env, "toys", TABS, tz=s.common.timezone)
     pages.errors(app, tpl, version=s.common.version)
 
@@ -135,6 +137,25 @@ def create_app(s: Settings, opened: DB | None = None, start_scheduler: bool = Fa
             rest=cards["other"],
             waiting=views.waiting(db),
         )
+
+    @app.get("/today", response_class=HTMLResponse)
+    def today(request: Request):
+        mail = views.last_mail_cards(db)
+        return page(
+            request, "new.html", "new", picks=mail["picks"], rest=mail["other"], mailed=mail["at"]
+        )
+
+    @app.post("/listing/{listing_id}/vote")
+    def vote(listing_id: int, rating: str = Form(""), back: str = Form("", alias="return")):
+        if not votes.shown(db, listing_id):
+            raise pages.not_found("Listing not found", "Open New", "/new")
+        try:
+            votes.click(db, listing_id, rating)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        # Back to the card that was rated on the list, or to the listing's own page.
+        target = f"/today#l{listing_id}" if back == "/today" else f"/listing/{listing_id}"
+        return RedirectResponse(target, status_code=303)
 
     @app.get("/listing/{listing_id}", response_class=HTMLResponse)
     def listing(request: Request, listing_id: int):
